@@ -504,6 +504,53 @@ describe('biblioteca física', () => {
   });
 });
 
+describe('portadas que faltan, en lote', () => {
+  it('busca por ISBN las que faltan, las guarda en R2 y no se queda dando vueltas', async () => {
+    fetchMock.activate();
+    fetchMock.disableNetConnect();
+    fetchMock
+      .get('https://openlibrary.org')
+      .intercept({ path: '/isbn/9788499110004.json' })
+      .reply(200, JSON.stringify({ title: 'Con ISBN y sin portada', covers: [888] }), {
+        headers: { 'Content-Type': 'application/json' },
+      });
+    fetchMock
+      .get('https://covers.openlibrary.org')
+      .intercept({ path: '/b/id/888-L.jpg' })
+      .reply(200, `RIFF\u0000\u0010\u0000\u0000WEBPXXXX${'x'.repeat(240)}`, { headers: { 'Content-Type': 'image/webp' } });
+
+    const alta = await SELF.fetch(`${BOOKS_ORIGIN}/biblioteca`, {
+      method: 'POST',
+      body: new URLSearchParams({ _csrf: books.csrf, status: 'OWNED', title: 'Con ISBN y sin portada', isbn13: '9788499110004' }),
+      headers: booksHeaders(books, { 'Content-Type': 'application/x-www-form-urlencoded' }),
+      redirect: 'manual',
+    });
+    expect(alta.status).toBe(303);
+
+    // Se encadenan tandas como hace el navegador, hasta que no queda cursor.
+    let desde: string | null = null;
+    let tandas = 0;
+    do {
+      const response = await SELF.fetch(`${BOOKS_ORIGIN}/api/biblioteca/portadas`, {
+        method: 'POST',
+        body: JSON.stringify({ desde }),
+        headers: booksHeaders(books, { 'Content-Type': 'application/json' }),
+      });
+      expect(response.status).toBe(200);
+      const { data } = (await response.json()) as { data: { siguiente: string | null } };
+      desde = data.siguiente;
+      tandas += 1;
+    } while (desde && tandas < 50);
+    expect(tandas).toBeLessThan(50);
+
+    const row = await env.DB.prepare('SELECT cover_key FROM library_books WHERE title = ?')
+      .bind('Con ISBN y sin portada')
+      .first<{ cover_key: string | null }>();
+    expect(row?.cover_key).toMatch(/^books\/covers\//);
+    expect(await env.MEDIA.get(row!.cover_key!)).not.toBeNull();
+  });
+});
+
 describe('ordenación del catálogo', () => {
   beforeAll(async () => {
     const now = Date.now();

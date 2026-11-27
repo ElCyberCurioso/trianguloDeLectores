@@ -10,6 +10,10 @@ import { buildBookCoverKey, isSafeBookCoverKey } from '../lib/books';
 import { lookupIsbn, fetchCover, type BookDraft } from '../lib/openlibrary';
 import { parseIsbn } from '../lib/isbn';
 
+/** Libros por tanda. Cada uno pide su edición, sus autores y su portada: seis
+ * deja holgura bajo el techo de cincuenta peticiones aunque haya varios autores. */
+const LOTE_PORTADAS = 6;
+
 const EXT_BY_TYPE = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
@@ -200,6 +204,48 @@ export class LibraryService {
       metadata: { cover: 'set', bytes: bytes.length },
     });
     return key;
+  }
+
+  /**
+   * Una tanda de portadas que faltan, buscadas por ISBN en Open Library.
+   *
+   * Por el mismo camino que el alta por ISBN —`lookupIsbn` y la descarga
+   * validada de `importCover`—, sin uno nuevo. Son dos peticiones por libro, y
+   * el plan gratuito deja cincuenta por invocación: por eso va por tandas y el
+   * navegador las encadena con el cursor. Una sola entrada de auditoría por
+   * tanda, no una por libro, que serían doscientas para un clic.
+   */
+  async rellenarPortadas(
+    desde: string | null,
+    actor: SessionUser,
+    lote = LOTE_PORTADAS,
+  ): Promise<{ revisados: number; puestas: number; siguiente: string | null }> {
+    const libros = await this.c.library.sinPortadaDesde(desde, lote);
+    let puestas = 0;
+    for (const libro of libros) {
+      const ficha = await lookupIsbn(libro.isbn13).catch(() => null);
+      if (!ficha?.coverUrl) continue;
+      const clave = await this.importCover(ficha.coverUrl).catch(() => null);
+      if (!clave) continue;
+      await this.c.library.update(libro.id, { coverKey: clave });
+      puestas += 1;
+    }
+
+    if (puestas) {
+      await this.c.audit.record({
+        actorId: actor.id,
+        actorRole: actor.role,
+        action: 'library.update',
+        entityType: 'library_book',
+        entityId: 'lote',
+        metadata: { cover: 'batch', revisados: libros.length, puestas },
+      });
+    }
+    return {
+      revisados: libros.length,
+      puestas,
+      siguiente: libros.length === lote ? libros[libros.length - 1]!.id : null,
+    };
   }
 
   /** Sirve una portada privada. Nunca pasa por la ruta pública de medios. */

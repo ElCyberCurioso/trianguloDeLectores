@@ -56,7 +56,18 @@ export const LibraryPage: FC<{
         <Icon name="camera" size={14} />
         <span>Escanear código</span>
       </a>
+      {/* Sólo si hay algo que buscar: libros con ISBN y sin portada. Sin
+          JavaScript no hace nada, así que nace tapado y lo destapa la isla. */}
+      {counters.sinPortada > 0 ? (
+        <button class="btn btn--ghost" type="button" data-fill-covers data-js-only hidden>
+          <Icon name="download" size={14} />
+          <span>
+            Buscar las portadas que faltan ({counters.sinPortada})
+          </span>
+        </button>
+      ) : null}
     </div>
+    <p class="field__hint" data-fill-covers-status aria-live="polite" hidden></p>
 
     <form class="filters filters--library" method="get" action="/biblioteca">
       <div class="filters__row">

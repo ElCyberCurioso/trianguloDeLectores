@@ -407,6 +407,20 @@ booksRoutes.post('/api/isbn', rateLimit('publicApi'), async (c) => {
  * papel como los PDF: lo que hace es siempre lo mismo —validar por magic bytes
  * y dejarla en R2—, así que no cuelga de ninguna de las dos secciones.
  */
+/**
+ * Una tanda de portadas que faltan. El navegador la llama con el cursor que
+ * devolvió la anterior hasta que `siguiente` es nulo.
+ */
+booksRoutes.post('/api/biblioteca/portadas', async (c) => {
+  const cuerpo = (await c.req.json().catch(() => ({}))) as { desde?: unknown };
+  const desde = idSchema.safeParse(cuerpo.desde);
+  const resultado = await new LibraryService(c.get('container')).rellenarPortadas(
+    desde.success ? desde.data : null,
+    c.get('user')!,
+  );
+  return ok(c, resultado);
+});
+
 booksRoutes.post('/api/portadas', rateLimit('upload', { identity: (c) => c.get('user')?.id ?? null }), async (c) => {
   const body = await c.req.parseBody({ all: true });
   const upload = F.file(body, 'file');

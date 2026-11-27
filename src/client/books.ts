@@ -1,3 +1,4 @@
+import { initPortadasEnLote } from './portadas-lote';
 import { initLectorExtras, rectFromPdf, type DocumentoPdf as LectorDocumento } from './lector-extras';
 
 /**
@@ -1339,6 +1340,7 @@ function boot(): void {
   initUpload();
   initCoverActions();
   initBookEditor();
+  initPortadasEnLote(api, toast);
   void initReader().catch((error: unknown) => {
     toast('No se ha podido abrir el PDF.', 'error');
     console.error(error);

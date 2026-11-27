@@ -1,4 +1,4 @@
-import { and, desc, eq, like, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNotNull, isNull, like, or, sql } from 'drizzle-orm';
 import { getDb, type Db } from '../client';
 import { libraryBooks } from '../schema';
 import type { Bindings } from '../../types/env';
@@ -42,6 +42,8 @@ export interface LibraryCounters {
   read: number;
   lent: number;
   wishlist: number;
+  /** Con ISBN y sin portada: los que se pueden intentar rellenar en lote. */
+  sinPortada: number;
 }
 
 /** Catálogo de los libros en papel. */
@@ -112,7 +114,39 @@ export class LibraryRepository {
       read: by('READ'),
       lent: by('LENT'),
       wishlist: by('WISHLIST'),
+      sinPortada: await this.contarSinPortada(),
     };
+  }
+
+  private async contarSinPortada(): Promise<number> {
+    const fila = await this.db
+      .select({ total: sql<number>`COUNT(*)` })
+      .from(libraryBooks)
+      .where(and(isNull(libraryBooks.coverKey), isNotNull(libraryBooks.isbn13)))
+      .get();
+    return fila?.total ?? 0;
+  }
+
+  /**
+   * Libros con ISBN y sin portada, en orden de id y a partir de [desde].
+   *
+   * El cursor es lo que impide dar vueltas: un libro del que Open Library no
+   * tiene portada se sigue quedando sin ella, y sin cursor volvería a salir
+   * primero en cada tanda.
+   */
+  async sinPortadaDesde(desde: string | null, limite: number): Promise<{ id: string; isbn13: string }[]> {
+    const filas = await this.db
+      .select({ id: libraryBooks.id, isbn13: libraryBooks.isbn13 })
+      .from(libraryBooks)
+      .where(and(
+        isNull(libraryBooks.coverKey),
+        isNotNull(libraryBooks.isbn13),
+        desde ? gt(libraryBooks.id, desde) : undefined,
+      ))
+      .orderBy(asc(libraryBooks.id))
+      .limit(limite)
+      .all();
+    return filas.filter((f): f is { id: string; isbn13: string } => typeof f.isbn13 === 'string');
   }
 
   /** Volcado íntegro para el backup diario. */
