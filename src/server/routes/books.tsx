@@ -13,13 +13,14 @@ import { attemptLogin } from '../lib/login';
 import { clearSessionCookie, revokeSession } from '../lib/auth';
 import { badRequest, notFound, ok, tooLarge } from '../lib/http';
 import { DocumentService } from '../services/documents';
-import { LibraryService, altaDeLibro, consultaDeBiblioteca, fichaDeLibro } from '../services/library';
+import { LibraryService, altaDeLibro, consultaDeBiblioteca, duplicadoSinIsbn, fichaDeLibro } from '../services/library';
 import { runLibraryBackup, listBackups, isBackupKey } from '../services/backup';
 import { DevicesPage } from '../views/books/devices';
 import { bookCoverKeyFromPath, MAX_PDF_BYTES } from '../lib/books';
 import { mapMyLibraryBook } from '../lib/mylibrary';
 import { sortLibrary, LIBRARY_SORT_DEFAULT } from '../lib/library-sort';
 import { catalogoEnCsv } from '../lib/catalogo-csv';
+import type { LibraryRecord } from '../../db/repos/library';
 import {
   documentMetaSchema, documentPatchSchema, readingProgressSchema,
   annotationCreateSchema, annotationPatchSchema, isbnSchema,
@@ -455,8 +456,35 @@ booksRoutes.post('/biblioteca', async (c) => {
     return shell(c, 'Añadir libro', <BookEditorPage book={null} csrfToken={c.get('csrfToken')} error="Revisa los campos marcados: el título es obligatorio." />);
   }
 
+  const alta = altaDeLibro(parsed.data);
+  if (!alta.isbn13 && F.str(body, 'forzar', 1) !== '1') {
+    const duplicado = duplicadoSinIsbn(await c.get('container').library.list(), alta.title, alta.authors);
+    if (duplicado) {
+      // Vuelve con lo escrito: el aviso pregunta, no tira lo que se tecleó.
+      const valores: LibraryRecord = {
+        ...alta,
+        id: '',
+        coverKey: alta.coverKey,
+        lentTo: alta.lentTo ?? null,
+        lentAt: alta.lentAt ?? null,
+        createdAt: 0,
+        updatedAt: 0,
+      };
+      return shell(
+        c,
+        'Añadir libro',
+        <BookEditorPage
+          book={null}
+          valores={valores}
+          duplicado={{ id: duplicado.id, title: duplicado.title, authors: duplicado.authors }}
+          csrfToken={c.get('csrfToken')}
+        />,
+      );
+    }
+  }
+
   const id = await new LibraryService(c.get('container')).create(
-    altaDeLibro(parsed.data),
+    alta,
     c.get('user')!,
   );
   return c.redirect(`/biblioteca/${id}`, 303);

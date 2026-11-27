@@ -157,8 +157,16 @@ export const BookEditorPage: FC<{
   csrfToken: string | null;
   scanOnLoad?: boolean;
   error?: string | null;
-}> = ({ book, csrfToken, scanOnLoad = false, error = null }) => {
-  const cover = bookCoverUrl(book?.coverKey);
+  /**
+   * Lo que se acaba de enviar, cuando el alta no se ha guardado todavía.
+   * `book` decide el modo —alta o edición, a dónde se envía— y esto los campos.
+   */
+  valores?: LibraryRecord | null;
+  /** Un libro sin ISBN con el mismo título —y autor, si se escribió— que ya está. */
+  duplicado?: { id: string; title: string; authors: string | null } | null;
+}> = ({ book, csrfToken, scanOnLoad = false, error = null, valores = null, duplicado = null }) => {
+  const campos = valores ?? book;
+  const cover = bookCoverUrl(campos?.coverKey);
   return (
     <div class="editor" data-book-editor data-scan-on-load={scanOnLoad ? '1' : ''}>
       <section class="section-rule">
@@ -166,6 +174,23 @@ export const BookEditorPage: FC<{
       </section>
 
       {error ? <p class="flash flash--error" role="alert">{error}</p> : null}
+
+      {/*
+        Un libro sin ISBN que se parece a otro. Sin ISBN no hay forma de saber
+        si es el mismo, otra edición u otro ejemplar, así que no se rechaza:
+        se avisa con un enlace y se deja guardar igualmente.
+      */}
+      {duplicado ? (
+        <div class="notice" role="alert">
+          <p>
+            Ya tienes <a href={`/biblioteca/${duplicado.id}`}>«{duplicado.title}»</a>
+            {duplicado.authors ? `, de ${duplicado.authors}` : ''}. Si es otra edición u otro ejemplar, guárdalo igualmente.
+          </p>
+          <button class="btn btn--ghost btn--sm" type="submit" form="f-libro" name="forzar" value="1">
+            Guardarlo igualmente
+          </button>
+        </div>
+      ) : null}
 
       {!book ? (
         <section class="panel">
@@ -204,46 +229,46 @@ export const BookEditorPage: FC<{
         </section>
       ) : null}
 
-      <form method="post" action={book ? `/biblioteca/${book.id}` : '/biblioteca'} class="panel" data-book-form>
+      <form id="f-libro" method="post" action={book ? `/biblioteca/${book.id}` : '/biblioteca'} class="panel" data-book-form>
         <input type="hidden" name="_csrf" value={csrfToken ?? ''} />
-        <input type="hidden" name="coverKey" value={book?.coverKey ?? ''} data-cover-key />
+        <input type="hidden" name="coverKey" value={campos?.coverKey ?? ''} data-cover-key />
         <input type="hidden" name="coverUrl" value="" data-cover-url />
-        <input type="hidden" name="isbn10" value={book?.isbn10 ?? ''} data-isbn10 />
+        <input type="hidden" name="isbn10" value={campos?.isbn10 ?? ''} data-isbn10 />
 
         <div class="editor__row">
           <div class="field">
             <label class="field__label" for="f-title">Título</label>
-            <input id="f-title" class="input" name="title" value={book?.title ?? ''} required maxlength={300} data-field-title />
+            <input id="f-title" class="input" name="title" value={campos?.title ?? ''} required maxlength={300} data-field-title />
           </div>
           <div class="field">
             <label class="field__label" for="f-isbn13">ISBN-13</label>
-            <input id="f-isbn13" class="input" name="isbn13" value={book?.isbn13 ?? ''} maxlength={20} data-field-isbn13 />
+            <input id="f-isbn13" class="input" name="isbn13" value={campos?.isbn13 ?? ''} maxlength={20} data-field-isbn13 />
           </div>
         </div>
 
         <div class="editor__row">
           <div class="field">
             <label class="field__label" for="f-authors">Autores</label>
-            <input id="f-authors" class="input" name="authors" value={book?.authors ?? ''} maxlength={300} data-field-authors />
+            <input id="f-authors" class="input" name="authors" value={campos?.authors ?? ''} maxlength={300} data-field-authors />
           </div>
           <div class="field">
             <label class="field__label" for="f-publisher">Editorial</label>
-            <input id="f-publisher" class="input" name="publisher" value={book?.publisher ?? ''} maxlength={200} data-field-publisher />
+            <input id="f-publisher" class="input" name="publisher" value={campos?.publisher ?? ''} maxlength={200} data-field-publisher />
           </div>
         </div>
 
         <div class="editor__row editor__row--3">
           <div class="field">
             <label class="field__label" for="f-year">Año</label>
-            <input id="f-year" class="input" type="number" name="publishedYear" value={book?.publishedYear ?? ''} min={1400} max={2200} data-field-year />
+            <input id="f-year" class="input" type="number" name="publishedYear" value={campos?.publishedYear ?? ''} min={1400} max={2200} data-field-year />
           </div>
           <div class="field">
             <label class="field__label" for="f-pages">Páginas</label>
-            <input id="f-pages" class="input" type="number" name="pageCount" value={book?.pageCount ?? ''} min={1} max={50000} data-field-pages />
+            <input id="f-pages" class="input" type="number" name="pageCount" value={campos?.pageCount ?? ''} min={1} max={50000} data-field-pages />
           </div>
           <div class="field">
             <label class="field__label" for="f-language">Idioma</label>
-            <input id="f-language" class="input" name="language" value={book?.language ?? ''} maxlength={20} data-field-language />
+            <input id="f-language" class="input" name="language" value={campos?.language ?? ''} maxlength={20} data-field-language />
           </div>
         </div>
 
@@ -252,19 +277,19 @@ export const BookEditorPage: FC<{
             <label class="field__label" for="f-status-book">Estado</label>
             <select id="f-status-book" class="select" name="status">
               {Object.entries(STATUS_LABEL).map(([value, label]) => (
-                <option value={value} selected={(book?.status ?? 'OWNED') === value}>{label}</option>
+                <option value={value} selected={(campos?.status ?? 'OWNED') === value}>{label}</option>
               ))}
             </select>
           </div>
           <div class="field">
             <label class="field__label" for="f-location">Dónde está</label>
-            <input id="f-location" class="input" name="location" value={book?.location ?? ''} maxlength={120} placeholder="Estantería, balda…" />
+            <input id="f-location" class="input" name="location" value={campos?.location ?? ''} maxlength={120} placeholder="Estantería, balda…" />
           </div>
           {/* El préstamo. Sólo cuenta con el estado «prestado»: con otro, se
               vacía al guardar, para que un libro devuelto no diga quién lo tuvo. */}
           <div class="field">
             <label class="field__label" for="f-lentTo">Prestado a</label>
-            <input id="f-lentTo" class="input" name="lentTo" value={book?.lentTo ?? ''} maxlength={120} placeholder="Sólo si está prestado" />
+            <input id="f-lentTo" class="input" name="lentTo" value={campos?.lentTo ?? ''} maxlength={120} placeholder="Sólo si está prestado" />
           </div>
           <div class="field">
             <label class="field__label" for="f-lentAt">Desde</label>
@@ -273,23 +298,23 @@ export const BookEditorPage: FC<{
               class="input"
               type="date"
               name="lentAt"
-              value={book?.lentAt ? new Date(book.lentAt).toISOString().slice(0, 10) : ''}
+              value={campos?.lentAt ? new Date(campos.lentAt).toISOString().slice(0, 10) : ''}
             />
           </div>
           <div class="field">
             <label class="field__label" for="f-rating">Nota (0–10)</label>
-            <input id="f-rating" class="input" type="number" name="rating" value={book?.rating ?? ''} min={0} max={10} />
+            <input id="f-rating" class="input" type="number" name="rating" value={campos?.rating ?? ''} min={0} max={10} />
           </div>
         </div>
 
         <div class="field">
           <label class="field__label" for="f-subtitle">Subtítulo</label>
-          <input id="f-subtitle" class="input" name="subtitle" value={book?.subtitle ?? ''} maxlength={300} data-field-subtitle />
+          <input id="f-subtitle" class="input" name="subtitle" value={campos?.subtitle ?? ''} maxlength={300} data-field-subtitle />
         </div>
 
         <div class="field">
           <label class="field__label" for="f-notes">Notas</label>
-          <textarea id="f-notes" class="textarea" name="notes" maxlength={4000} rows={4}>{book?.notes ?? ''}</textarea>
+          <textarea id="f-notes" class="textarea" name="notes" maxlength={4000} rows={4}>{campos?.notes ?? ''}</textarea>
         </div>
 
         <div class="cover-uploader" data-cover-uploader>

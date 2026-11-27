@@ -545,6 +545,42 @@ describe('préstamos', () => {
   });
 });
 
+describe('duplicados sin ISBN', () => {
+  async function alta(fields: Record<string, string>): Promise<Response> {
+    return SELF.fetch(`${BOOKS_ORIGIN}/biblioteca`, {
+      method: 'POST',
+      body: new URLSearchParams({ _csrf: books.csrf, status: 'OWNED', ...fields }),
+      headers: booksHeaders(books, { 'Content-Type': 'application/x-www-form-urlencoded' }),
+      redirect: 'manual',
+    });
+  }
+  const cuantos = async (autor: string) =>
+    (await env.DB.prepare('SELECT COUNT(*) AS n FROM library_books WHERE authors = ?').bind(autor).first<{ n: number }>())!.n;
+
+  it('avisa, conserva lo escrito y deja guardarlo igualmente', async () => {
+    const autor = `Autora ${crypto.randomUUID().slice(0, 8)}`;
+    expect((await alta({ title: 'Amélie', authors: autor })).status).toBe(303);
+
+    // Mismo título escrito sin tilde ni mayúscula: se para y pregunta.
+    const aviso = await alta({ title: 'amelie', authors: autor, location: 'Balda nueva' });
+    expect(aviso.status).toBe(200);
+    const html = await aviso.text();
+    expect(html).toContain('Ya tienes');
+    expect(html).toContain('name="forzar"');
+    expect(html).toContain('value="Balda nueva"');
+    expect(await cuantos(autor)).toBe(1);
+
+    expect((await alta({ title: 'amelie', authors: autor, forzar: '1' })).status).toBe(303);
+    expect(await cuantos(autor)).toBe(2);
+  });
+
+  it('con otro autor no es el mismo libro', async () => {
+    const autor = `Autor ${crypto.randomUUID().slice(0, 8)}`;
+    await alta({ title: 'Título común', authors: `${autor} uno` });
+    expect((await alta({ title: 'Título común', authors: `${autor} dos` })).status).toBe(303);
+  });
+});
+
 describe('exportar el catálogo', () => {
   it('sirve el CSV con sesión, sin que lo capture la ruta de un libro', async () => {
     const response = await SELF.fetch(`${BOOKS_ORIGIN}/biblioteca/catalogo.csv`, { headers: { Cookie: books.cookie } });

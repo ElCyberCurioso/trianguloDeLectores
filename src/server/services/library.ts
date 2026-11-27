@@ -3,6 +3,7 @@ import type { SessionUser } from '../lib/auth';
 import type { LibraryPatch, LibraryRecord, LibrarySource, LibraryStatus } from '../../db/repos/library';
 import type { MappedBook } from '../lib/mylibrary';
 import { LIBRARY_SORT_DEFAULT } from '../lib/library-sort';
+import { slugify } from '../lib/slug';
 import { librarySearchSchema, type LibraryBookInput, type LibrarySearchInput } from '../../validation/schemas';
 import { badRequest, conflict, notFound } from '../lib/http';
 import { validateImage } from '../lib/images';
@@ -288,6 +289,20 @@ export class LibraryService {
   private async deleteCover(key: string): Promise<void> {
     if (isSafeBookCoverKey(key)) await this.c.env.MEDIA.delete(key).catch(() => undefined);
   }
+}
+
+/**
+ * Un libro sin ISBN que parece el mismo que otro ya catalogado.
+ *
+ * Mismo título y, si se escribió, mismo autor, comparados con `slugify()` en el
+ * Worker y no en SQL: SQLite no toca los acentos, y «Amélie» y «amelie» tienen
+ * que contar igual. Con ISBN no hace falta: el índice único ya lo decide.
+ */
+export function duplicadoSinIsbn(libros: LibraryRecord[], titulo: string, autores: string | null): LibraryRecord | null {
+  const t = slugify(titulo);
+  const a = autores ? slugify(autores) : '';
+  if (!t) return null;
+  return libros.find((l) => slugify(l.title) === t && (!a || slugify(l.authors ?? '') === a)) ?? null;
 }
 
 /**

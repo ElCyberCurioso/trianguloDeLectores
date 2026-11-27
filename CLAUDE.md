@@ -395,6 +395,12 @@ otra.
   portada, y el plan gratuito deja cincuenta peticiones por invocación; con
   cursor porque un libro del que Open Library no tiene portada saldría el
   primero en cada tanda. Una entrada de auditoría por tanda, no por libro.
+- **Un libro sin ISBN que se parece a otro se avisa, no se rechaza**
+  (`duplicadoSinIsbn`): mismo título y, si se escribió, mismo autor, comparados
+  con `slugify()`. Con ISBN el índice único decide y responde 409; sin él puede
+  ser otra edición u otro ejemplar, así que el alta vuelve con lo escrito, un
+  enlace al que ya está y «Guardarlo igualmente» (`forzar=1`). Sólo en la web:
+  el alta del teléfono todavía no lo mira.
 - **El catálogo se exporta en CSV** (`/biblioteca/catalogo.csv`, `catalogoEnCsv`
   con tests): punto y coma y BOM, que es lo que Excel en castellano abre bien a
   la primera, y apóstrofo delante de lo que empieza por `=`, `+`, `-` o `@`, que
