@@ -1,11 +1,7 @@
 import type { FC } from 'hono/jsx';
 import { Icon } from '../components/icons';
 import { BACKUP_RETENTION_DAYS } from '../../services/backup';
-
-function formatSize(bytes: number): string {
-  const kb = bytes / 1024;
-  return kb >= 1024 ? `${(kb / 1024).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(kb))} kB`;
-}
+import { ListaDeCopias } from '../components/backup-list';
 
 export const BackupsPage: FC<{
   backups: { key: string; day: string; size: number }[];
@@ -28,21 +24,6 @@ export const BackupsPage: FC<{
       </button>
     </form>
 
-    {backups.length === 0 ? (
-      <p class="empty">Todavía no hay ninguna copia. La primera se hará esta noche.</p>
-    ) : (
-      <ul class="backuplist">
-        {backups.map((backup) => (
-          <li class="backup">
-            <span class="backup__day">{backup.day}</span>
-            <span class="backup__size">{formatSize(backup.size)}</span>
-            <a class="btn btn--ghost btn--sm" href={`/copias/${backup.day}`} download>
-              <Icon name="download" size={13} />
-              <span>Descargar</span>
-            </a>
-          </li>
-        ))}
-      </ul>
-    )}
+    <ListaDeCopias backups={backups} base="/copias" />
   </>
 );

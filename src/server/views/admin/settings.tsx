@@ -1,7 +1,7 @@
 import type { FC } from 'hono/jsx';
 import type { AppSettings } from '../../lib/settings';
 import { AdminPage, CsrfField, Field, Flash } from './shared';
-import { formatDateTime } from '../components/ui';
+import { Badge, formatDateTime } from '../components/ui';
 
 export interface SettingsPageProps {
   settings: AppSettings;
@@ -162,7 +162,7 @@ export const SettingsPage: FC<SettingsPageProps> = (props) => {
                 <td>{user.displayName}</td>
                 <td>{user.email}</td>
                 <td>
-                  <span class={`badge badge--${user.role === 'ADMIN' ? 'accent' : 'neutral'}`}>{user.role}</span>
+                  <Badge tone={user.role === 'ADMIN' ? 'accent' : 'neutral'}>{user.role}</Badge>
                 </td>
                 <td>{user.status}</td>
                 <td>{user.lastLoginAt ? formatDateTime(user.lastLoginAt) : 'nunca'}</td>

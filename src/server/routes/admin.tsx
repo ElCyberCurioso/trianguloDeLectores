@@ -21,10 +21,10 @@ import { AppError, badRequest, forbidden, notFound, ok } from '../lib/http';
 import {
   reviewInputSchema, adminReviewQuerySchema, adminCommentQuerySchema,
   moderationActionSchema, categoryInputSchema, genreInputSchema, platformInputSchema,
-  watchlistInputSchema, watchlistQuerySchema, watchlistActionSchema,
+  watchlistQuerySchema, watchlistActionSchema,
   episodeInputSchema,
   recommendationQuerySchema, recommendationActionSchema,
-  worksSearchSchema, remoteCoverSchema,
+  worksSearchSchema, remoteCoverSchema, fichaDeEnlaceSchema,
   fieldErrors,
 } from '../../validation/schemas';
 import { attemptLogin } from '../lib/login';
@@ -41,7 +41,10 @@ import { slugify, uniqueSlug } from '../lib/slug';
 import { parseYearRange } from '../lib/year';
 import { variantUrl } from '../lib/images';
 import { buscarObras, traerPortada } from '../lib/obras';
+import { fichaDesdeEnlace, MENSAJE_SIN_FICHA } from '../lib/ficha-enlace';
+import { borradorDeResena, type ResenaCrudo } from '../lib/borrador-resena';
 import * as F from '../lib/form';
+import { leerFormularioPendiente } from '../lib/pendientes';
 import type { CommentStatus, ContentType, Priority } from '../../types/domain';
 
 export const adminRoutes = new Hono<AppEnv>();
@@ -87,10 +90,36 @@ async function adminShell(
 // =============================================================== LOGIN =====
 adminRoutes.get('/login', async (c) => {
   if (c.get('user')?.role === 'ADMIN') return c.redirect('/admin', 302);
+  return paginaDeAcceso(c, {
+    next: c.req.query('next'),
+    error: c.req.query('error') === '1' ? 'Credenciales incorrectas.' : null,
+  });
+});
+
+adminRoutes.post('/login', rateLimit('login'), async (c) => {
+  const body = await c.req.parseBody({ all: true });
+  const outcome = await attemptLogin(c, body);
+  const next = F.str(body, 'next', 300);
+  if (!outcome.ok) {
+    c.status(401);
+    return paginaDeAcceso(c, { next, error: outcome.message });
+  }
+
+  const target = next && next.startsWith('/admin') && !next.startsWith('//') ? next : '/admin';
+  return c.redirect(target, 303);
+});
+
+/**
+ * La página de acceso, la primera vez y después de un intento fallido.
+ *
+ * Eran dos copias con el mismo `Layout`, el mismo SEO y el mismo cálculo de
+ * Turnstile, y la del error no llevaba `next`: un intento fallido hacía que el
+ * bueno acabara en el escritorio y no en la página que se había pedido.
+ */
+async function paginaDeAcceso(c: Context<AppEnv>, opciones: { next?: string | null; error?: string | null }) {
   const settings = await c.get('container').settings.all();
   const siteKey =
     c.env.TURNSTILE_ENABLED === 'true' && settings['security.turnstile_login'] ? c.env.TURNSTILE_SITE_KEY : null;
-
   return c.html(
     <Layout
       env={c.env}
@@ -107,42 +136,9 @@ adminRoutes.get('/login', async (c) => {
       <LoginPage
         siteName={c.env.SITE_NAME}
         turnstileSiteKey={siteKey}
-        next={c.req.query('next')}
-        error={c.req.query('error') === '1' ? 'Credenciales incorrectas.' : null}
+        next={opciones.next ?? undefined}
+        error={opciones.error ?? null}
       />
-    </Layout>,
-  );
-});
-
-adminRoutes.post('/login', rateLimit('login'), async (c) => {
-  const body = await c.req.parseBody({ all: true });
-  const outcome = await attemptLogin(c, body);
-  if (!outcome.ok) return renderLoginError(c, outcome.message);
-
-  const next = F.str(body, 'next', 300);
-  const target = next && next.startsWith('/admin') && !next.startsWith('//') ? next : '/admin';
-  return c.redirect(target, 303);
-});
-
-async function renderLoginError(c: Context<AppEnv>, message: string) {
-  const settings = await c.get('container').settings.all();
-  const siteKey =
-    c.env.TURNSTILE_ENABLED === 'true' && settings['security.turnstile_login'] ? c.env.TURNSTILE_SITE_KEY : null;
-  c.status(401);
-  return c.html(
-    <Layout
-      env={c.env}
-      nonce={c.get('nonce')}
-      path={new URL(c.req.url).pathname}
-      bodyClass="body--login"
-      seo={{
-        title: `Acceso · ${c.env.SITE_NAME}`,
-        description: 'Acceso al panel de administración',
-        canonical: `${c.env.SITE_URL.replace(/\/$/, '')}/admin/login`,
-        noindex: true,
-      }}
-    >
-      <LoginPage siteName={c.env.SITE_NAME} turnstileSiteKey={siteKey} error={message} />
     </Layout>,
   );
 }
@@ -267,7 +263,7 @@ async function readReviewForm(c: Context<AppEnv>) {
     }))
     .filter((row) => row.platformId.length > 0);
 
-  return reviewInputSchema.safeParse({
+  const crudo: ResenaCrudo = {
     titleEs: F.strOrEmpty(body, 'titleEs', 200),
     titleOriginal: F.str(body, 'titleOriginal', 200),
     otherTitles: F.splitList(F.str(body, 'otherTitles', 600)),
@@ -301,12 +297,15 @@ async function readReviewForm(c: Context<AppEnv>) {
       availability: row.availability,
       note: row.note || undefined,
     })),
-  });
+  };
+  // Lo enviado se devuelve también: si la validación falla, es lo único que
+  // queda de lo que se escribió, y con ello se repinta el editor.
+  return { parsed: reviewInputSchema.safeParse(crudo), crudo };
 }
 
 adminRoutes.post('/resenas/nueva', async (c) => {
   const container = c.get('container');
-  const parsed = await readReviewForm(c);
+  const { parsed, crudo } = await readReviewForm(c);
   if (!parsed.success) {
     const [categories, genres, platforms] = await Promise.all([
       container.taxonomy.listCategories(false),
@@ -320,6 +319,7 @@ adminRoutes.post('/resenas/nueva', async (c) => {
       <ReviewEditorPage
         env={c.env}
         review={null}
+        valores={borradorDeResena(crudo, null, { genres, platforms })}
         categories={categories}
         genres={genres}
         platforms={platforms}
@@ -336,14 +336,17 @@ adminRoutes.post('/resenas/nueva', async (c) => {
 adminRoutes.post('/resenas/:id', async (c) => {
   const container = c.get('container');
   const id = c.req.param('id');
-  const parsed = await readReviewForm(c);
+  const { parsed, crudo } = await readReviewForm(c);
   if (!parsed.success) {
     const review = await container.reviews.getById(id, { includeDrafts: true });
     if (!review) throw notFound('La reseña no existe');
-    const [categories, genres, platforms] = await Promise.all([
+    const [categories, genres, platforms, episodes] = await Promise.all([
       container.taxonomy.listCategories(false),
       container.taxonomy.listGenres(),
       container.taxonomy.listPlatforms(false),
+      // Sin esto, el panel de episodios de una serie salía vacío en la página
+      // de error, como si no tuviera ninguno.
+      container.episodes.byReview(review.id),
     ]);
     c.status(400);
     return adminShell(
@@ -352,6 +355,8 @@ adminRoutes.post('/resenas/:id', async (c) => {
       <ReviewEditorPage
         env={c.env}
         review={review}
+        valores={borradorDeResena(crudo, review, { genres, platforms })}
+        episodes={episodes}
         categories={categories}
         genres={genres}
         platforms={platforms}
@@ -566,34 +571,8 @@ function mensajeDeLote(added: string, repetidos: string | undefined): string {
   return `${base} ${repes === 1 ? 'Otro ya estaba' : `Otros ${repes} ya estaban`} y se ha dejado como estaba.`;
 }
 
-/** Normaliza el formulario de pendientes al esquema de dominio. */
-async function readWatchlistForm(c: Context<AppEnv>) {
-  const body = await c.req.parseBody({ all: true });
-  const periodo = parseYearRange(F.str(body, 'year', 40));
-
-  return watchlistInputSchema.safeParse({
-    titleEs: F.strOrEmpty(body, 'titleEs', 200),
-    titleOriginal: F.str(body, 'titleOriginal', 200),
-    contentType: F.str(body, 'contentType', 20),
-    categoryId: F.str(body, 'categoryId', 40) ?? null,
-    year: periodo.year,
-    yearEnd: periodo.yearEnd,
-    yearOngoing: periodo.yearOngoing,
-    seasons: F.num(body, 'seasons') ?? null,
-    creator: F.str(body, 'creator', 200),
-    note: F.str(body, 'note', 500),
-    sourceUrl: F.str(body, 'sourceUrl', 500) ?? '',
-    priority: F.str(body, 'priority', 10) ?? 'MEDIUM',
-    status: F.str(body, 'status', 20) ?? 'PENDING',
-    isPublic: F.bool(body, 'isPublic'),
-    coverKey: F.str(body, 'coverKey', 120) ?? null,
-    coverAlt: F.str(body, 'coverAlt', 200),
-    sortOrder: F.num(body, 'sortOrder') ?? 0,
-  });
-}
-
 adminRoutes.post('/pendientes', async (c) => {
-  const parsed = await readWatchlistForm(c);
+  const parsed = await leerFormularioPendiente(c);
   if (!parsed.success) throw badRequest('validation', 'Revisa los datos del pendiente', fieldErrors(parsed.error));
 
   /*
@@ -630,7 +609,7 @@ adminRoutes.post('/pendientes/lote', async (c) => {
 
 adminRoutes.post('/pendientes/:id', async (c) => {
   const container = c.get('container');
-  const parsed = await readWatchlistForm(c);
+  const parsed = await leerFormularioPendiente(c);
   if (!parsed.success) throw badRequest('validation', 'Revisa los datos del pendiente', fieldErrors(parsed.error));
 
   const id = c.req.param('id');
@@ -942,6 +921,25 @@ adminRoutes.post('/api/obras/portada', rateLimit('upload', { identity: (c) => c.
 
   const result = await new MediaService(c.get('container')).uploadCover(new Blob([bytes]), c.get('user')!);
   return ok(c, { key: result.key, url: variantUrl(c.env, result.key, 'card') }, 201);
+});
+
+/**
+ * Rellenar un pendiente con la ficha de su enlace de IMDb o FilmAffinity.
+ *
+ * Devuelve los datos y la dirección del póster; **no crea nada**. La portada se
+ * trae después con `/api/obras/portada`, igual que en el buscador de fichas,
+ * y pasa por la misma validación que una subida a mano.
+ */
+adminRoutes.post('/api/obras/enlace', rateLimit('publicApi'), async (c) => {
+  const parsed = fichaDeEnlaceSchema.safeParse(await c.req.json().catch(() => ({})));
+  if (!parsed.success) throw badRequest('no_reconocido', MENSAJE_SIN_FICHA.no_reconocido);
+
+  const resultado = await fichaDesdeEnlace(c.env, parsed.data.url);
+  if (!resultado.ok) {
+    const estado = resultado.motivo === 'no_encontrada' ? 404 : resultado.motivo === 'no_disponible' ? 502 : 400;
+    throw new AppError(estado, resultado.motivo, MENSAJE_SIN_FICHA[resultado.motivo]);
+  }
+  return ok(c, { ficha: resultado.ficha });
 });
 
 adminRoutes.get('/api/stats/pendientes', async (c) => {

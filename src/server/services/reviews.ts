@@ -26,45 +26,8 @@ export class ReviewService {
     return { bodyHtml, slug, summary };
   }
 
-  async create(input: ReviewInput, actor: SessionUser): Promise<string> {
-    const { bodyHtml, slug, summary } = await this.prepare(input);
-    const now = Date.now();
-    const id = crypto.randomUUID();
-    const publishing = input.status === 'PUBLISHED';
-
-    await this.c.reviews.insert({
-      id,
-      slug,
-      titleEs: input.titleEs,
-      titleOriginal: input.titleOriginal ?? null,
-      otherTitles: input.otherTitles.length ? JSON.stringify(input.otherTitles) : null,
-      contentType: input.contentType,
-      categoryId: input.categoryId ?? null,
-      year: input.year ?? null,
-      yearEnd: input.yearEnd ?? null,
-      yearOngoing: input.yearOngoing ? 1 : 0,
-      seasons: input.seasons ?? null,
-      creator: input.creator ?? null,
-      country: input.country ?? null,
-      durationMin: input.durationMin ?? null,
-      episodes: input.episodes ?? null,
-      volumes: input.volumes ?? null,
-      ratingHalf: input.ratingHalf,
-      summary: summary ?? null,
-      bodyHtml,
-      hasSpoilers: input.hasSpoilers ? 1 : 0,
-      status: input.status,
-      commentsMode: input.commentsMode,
-      coverKey: input.coverKey ?? null,
-      coverAlt: input.coverAlt ?? null,
-      seoTitle: input.seoTitle ?? null,
-      seoDescription: input.seoDescription ?? null,
-      publishedAt: publishing ? now : null,
-      createdBy: actor.id,
-      createdAt: now,
-      updatedAt: now,
-    });
-
+  /** Géneros y plataformas: tablas aparte, iguales al crear y al editar. */
+  private async guardarRelaciones(id: string, input: ReviewInput): Promise<void> {
     await this.c.reviews.setGenres(id, input.genreIds);
     await this.c.reviews.setPlatforms(
       id,
@@ -75,6 +38,24 @@ export class ReviewService {
         note: p.note ?? null,
       })),
     );
+  }
+
+  async create(input: ReviewInput, actor: SessionUser): Promise<string> {
+    const { bodyHtml, slug, summary } = await this.prepare(input);
+    const now = Date.now();
+    const id = crypto.randomUUID();
+    const publishing = input.status === 'PUBLISHED';
+
+    await this.c.reviews.insert({
+      id,
+      ...columnasDe(input, { bodyHtml, slug, summary }),
+      publishedAt: publishing ? now : null,
+      createdBy: actor.id,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    await this.guardarRelaciones(id, input);
 
     await this.c.audit.record({
       actorId: actor.id,
@@ -107,45 +88,12 @@ export class ReviewService {
     const willPublish = input.status === 'PUBLISHED';
 
     await this.c.reviews.update(id, {
-      slug,
-      titleEs: input.titleEs,
-      titleOriginal: input.titleOriginal ?? null,
-      otherTitles: input.otherTitles.length ? JSON.stringify(input.otherTitles) : null,
-      contentType: input.contentType,
-      categoryId: input.categoryId ?? null,
-      year: input.year ?? null,
-      yearEnd: input.yearEnd ?? null,
-      yearOngoing: input.yearOngoing ? 1 : 0,
-      seasons: input.seasons ?? null,
-      creator: input.creator ?? null,
-      country: input.country ?? null,
-      durationMin: input.durationMin ?? null,
-      episodes: input.episodes ?? null,
-      volumes: input.volumes ?? null,
-      ratingHalf: input.ratingHalf,
-      summary: summary ?? null,
-      bodyHtml,
-      hasSpoilers: input.hasSpoilers ? 1 : 0,
-      status: input.status,
-      commentsMode: input.commentsMode,
-      coverKey: input.coverKey ?? null,
-      coverAlt: input.coverAlt ?? null,
-      seoTitle: input.seoTitle ?? null,
-      seoDescription: input.seoDescription ?? null,
+      ...columnasDe(input, { bodyHtml, slug, summary }),
       publishedAt: willPublish ? (existing.publishedAt ?? now) : null,
       updatedAt: now,
     });
 
-    await this.c.reviews.setGenres(id, input.genreIds);
-    await this.c.reviews.setPlatforms(
-      id,
-      input.platforms.map((p) => ({
-        platformId: p.platformId,
-        url: p.url && p.url.length ? p.url : null,
-        availability: p.availability,
-        note: p.note ?? null,
-      })),
-    );
+    await this.guardarRelaciones(id, input);
 
     await this.c.audit.record({
       actorId: actor.id,
@@ -287,4 +235,42 @@ export class ReviewService {
       if (!known.has(id)) throw badRequest('unknown_platform', 'Plataforma desconocida');
     }
   }
+}
+
+/**
+ * Las columnas que salen del formulario, iguales al crear y al editar.
+ *
+ * Estaban escritas dos veces, campo a campo, en `create` y en `update`: añadir
+ * una columna obligaba a acordarse de las dos, y el periodo y las temporadas
+ * entraron así. Lo que sí cambia entre una y otra —el id, quién la creó, las
+ * fechas y cuándo se publicó— se queda en su método.
+ */
+function columnasDe(input: ReviewInput, preparado: { bodyHtml: string; slug: string; summary: string | null }) {
+  return {
+    slug: preparado.slug,
+    titleEs: input.titleEs,
+    titleOriginal: input.titleOriginal ?? null,
+    otherTitles: input.otherTitles.length ? JSON.stringify(input.otherTitles) : null,
+    contentType: input.contentType,
+    categoryId: input.categoryId ?? null,
+    year: input.year ?? null,
+    yearEnd: input.yearEnd ?? null,
+    yearOngoing: input.yearOngoing ? 1 : 0,
+    seasons: input.seasons ?? null,
+    creator: input.creator ?? null,
+    country: input.country ?? null,
+    durationMin: input.durationMin ?? null,
+    episodes: input.episodes ?? null,
+    volumes: input.volumes ?? null,
+    ratingHalf: input.ratingHalf,
+    summary: preparado.summary ?? null,
+    bodyHtml: preparado.bodyHtml,
+    hasSpoilers: input.hasSpoilers ? 1 : 0,
+    status: input.status,
+    commentsMode: input.commentsMode,
+    coverKey: input.coverKey ?? null,
+    coverAlt: input.coverAlt ?? null,
+    seoTitle: input.seoTitle ?? null,
+    seoDescription: input.seoDescription ?? null,
+  };
 }

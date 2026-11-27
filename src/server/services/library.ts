@@ -1,6 +1,9 @@
 import type { Container } from './container';
 import type { SessionUser } from '../lib/auth';
 import type { LibraryPatch, LibraryRecord, LibrarySource, LibraryStatus } from '../../db/repos/library';
+import type { MappedBook } from '../lib/mylibrary';
+import { LIBRARY_SORT_DEFAULT } from '../lib/library-sort';
+import { librarySearchSchema, type LibraryBookInput, type LibrarySearchInput } from '../../validation/schemas';
 import { badRequest, conflict, notFound } from '../lib/http';
 import { validateImage } from '../lib/images';
 import { buildBookCoverKey, isSafeBookCoverKey } from '../lib/books';
@@ -20,20 +23,12 @@ export interface LookupResult {
   existing: LibraryRecord | null;
 }
 
-export interface NewBookInput {
-  isbn13: string | null;
-  isbn10: string | null;
-  title: string;
-  subtitle: string | null;
-  authors: string | null;
-  publisher: string | null;
-  publishedYear: number | null;
-  pageCount: number | null;
-  language: string | null;
-  location: string | null;
-  status: LibraryStatus;
-  rating: number | null;
-  notes: string | null;
+/**
+ * Un libro para dar de alta: los campos de la ficha —los mismos que saca la
+ * importación de MyLibrary, y por eso se heredan en vez de repetirse— más la
+ * portada y de dónde viene.
+ */
+export interface NewBookInput extends MappedBook {
   coverKey: string | null;
   /** URL de portada de Open Library que el servidor descargará y guardará. */
   coverUrl?: string | null;
@@ -245,4 +240,59 @@ export class LibraryService {
   private async deleteCover(key: string): Promise<void> {
     if (isSafeBookCoverKey(key)) await this.c.env.MEDIA.delete(key).catch(() => undefined);
   }
+}
+
+/**
+ * La ficha de un libro a partir del formulario validado, con el ISBN ya
+ * normalizado.
+ *
+ * Lo hacían igual, campo a campo, el alta y la edición de la web y del teléfono:
+ * cuatro copias de lo mismo. El alta y la edición sólo difieren en lo que va
+ * alrededor —la portada y de dónde viene el libro—, y eso lo pone cada caso.
+ */
+export function fichaDeLibro(datos: LibraryBookInput): MappedBook {
+  const isbn = datos.isbn13 ? parseIsbn(datos.isbn13) : null;
+  return {
+    isbn13: isbn?.isbn13 ?? null,
+    isbn10: isbn?.isbn10 ?? null,
+    title: datos.title,
+    subtitle: datos.subtitle ?? null,
+    authors: datos.authors ?? null,
+    publisher: datos.publisher ?? null,
+    publishedYear: datos.publishedYear ?? null,
+    pageCount: datos.pageCount ?? null,
+    language: datos.language ?? null,
+    location: datos.location ?? null,
+    status: datos.status as LibraryStatus,
+    rating: datos.rating ?? null,
+    notes: datos.notes ?? null,
+  };
+}
+
+/**
+ * Un alta: la ficha, la portada y el origen. Un libro con ISBN válido o con
+ * portada de Open Library viene de allí; el resto se escribió a mano.
+ */
+export function altaDeLibro(datos: LibraryBookInput): NewBookInput {
+  const ficha = fichaDeLibro(datos);
+  return {
+    ...ficha,
+    coverKey: datos.coverKey || null,
+    coverUrl: datos.coverUrl || null,
+    source: datos.coverUrl || ficha.isbn13 ? 'OPENLIBRARY' : 'MANUAL',
+  };
+}
+
+/**
+ * La consulta del catálogo, leída de la dirección. Si algo no vale, la de por
+ * omisión entera: el criterio de orden entra por una lista cerrada y nunca se
+ * construye nada con lo que venga.
+ */
+export function consultaDeBiblioteca(param: (nombre: string) => string | undefined): LibrarySearchInput {
+  const parsed = librarySearchSchema.safeParse({
+    q: param('q') ?? '',
+    status: param('status') ?? 'ALL',
+    sort: param('sort') ?? LIBRARY_SORT_DEFAULT,
+  });
+  return parsed.success ? parsed.data : { q: undefined, status: 'ALL', sort: LIBRARY_SORT_DEFAULT };
 }

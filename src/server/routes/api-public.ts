@@ -4,7 +4,7 @@ import type { AppEnv } from '../../types/env';
 import { commentInputSchema, reportInputSchema, recommendationInputSchema, fieldErrors } from '../../validation/schemas';
 import { verifyFormToken } from '../lib/formtoken';
 import { verifyTurnstile } from '../lib/turnstile';
-import { badRequest, forbidden, isSameOrigin, clientIp, ok, notFound } from '../lib/http';
+import { apiError, badRequest, forbidden, isSameOrigin, clientIp, ok, notFound } from '../lib/http';
 import { rateLimit } from '../middleware/ratelimit';
 import { CommentService } from '../services/comments';
 import { RecommendationService } from '../services/recommendations';
@@ -60,7 +60,7 @@ publicApi.post('/resenas/:slug/comentarios', rateLimit('comment'), async (c) => 
 
   if (!parsed.success) {
     const errors = fieldErrors(parsed.error);
-    if (wantsJson(c)) return c.json({ ok: false, error: { code: 'validation', message: 'Revisa el formulario', details: errors } }, 400);
+    if (wantsJson(c)) return c.json(apiError('validation', 'Revisa el formulario', errors), 400);
     return c.redirect(`/resena/${slug}?error=validacion#comentarios`, 303);
   }
 
@@ -203,7 +203,7 @@ publicApi.post('/recomendaciones', rateLimit('recommendation'), async (c) => {
   if (!parsed.success) {
     const errores = fieldErrors(parsed.error);
     if (wantsJson(c)) {
-      return c.json({ ok: false, error: { code: 'validation', message: 'Revisa el formulario', details: errores } }, 400);
+      return c.json(apiError('validation', 'Revisa el formulario', errores), 400);
     }
     return c.redirect('/recomendar?error=validacion', 303);
   }

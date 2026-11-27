@@ -55,10 +55,6 @@ export function randomToken(bytes = 32): string {
   return toB64(randomBytes(bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-export function randomId(): string {
-  return crypto.randomUUID();
-}
-
 export async function sha256Hex(input: string | Uint8Array): Promise<string> {
   const data = typeof input === 'string' ? enc.encode(input) : input;
   return toHex(await crypto.subtle.digest('SHA-256', data as BufferSource));

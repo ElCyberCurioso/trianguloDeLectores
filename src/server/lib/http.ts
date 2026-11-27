@@ -25,7 +25,22 @@ export const tooMany = (msg = 'Demasiadas peticiones', retryAfter?: number) =>
   new AppError(429, 'rate_limited', msg, retryAfter ? { retryAfter } : undefined);
 
 export interface ApiOk<T> { ok: true; data: T }
-export interface ApiErr { ok: false; error: { code: string; message: string; details?: unknown } }
+export interface ApiErr { ok: false; error: { code: string; message: string; details?: unknown }; requestId?: string }
+
+/**
+ * El cuerpo de una respuesta de error de la API, en un solo sitio.
+ *
+ * Lo construían a mano el manejador de errores de cada aplicación y las rutas
+ * que devuelven errores de validación, y nada comprobaba que los cuatro dijeran
+ * lo mismo. El cliente lee `error.message` en todos.
+ */
+export function apiError(code: string, message: string, details?: unknown, requestId?: string): ApiErr {
+  return {
+    ok: false,
+    error: details === undefined ? { code, message } : { code, message, details },
+    ...(requestId ? { requestId } : {}),
+  };
+}
 
 export function ok<T>(c: Context<AppEnv>, data: T, status = 200) {
   return c.json<ApiOk<T>>({ ok: true, data }, status as 200);

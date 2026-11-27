@@ -1,5 +1,6 @@
 import type { FC } from 'hono/jsx';
 import { Icon } from '../components/icons';
+import { pdfUrl } from '../../lib/books';
 import type { AnnotationRecord, DocumentWithProgress } from '../../../db/repos/documents';
 
 /**
@@ -19,7 +20,7 @@ export const ReaderPage: FC<{
     class="reader"
     data-reader
     data-document-id={document.id}
-    data-file={`/documentos/${document.id}/fichero`}
+    data-file={pdfUrl(document.id)}
     data-start-page={document.progressPage ?? 1}
     data-start-scroll={document.progressScrollPct ?? 0}
     data-page-count={document.pageCount ?? ''}

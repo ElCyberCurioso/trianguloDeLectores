@@ -13,7 +13,7 @@ import { WatchlistEditorPublicPage } from '../views/pages/watchlist-editor';
 import { EMPTY_WATCHLIST_DRAFT, borradorDe } from '../views/components/watchlist-form';
 import { RecommendPage } from '../views/pages/recommend';
 import {
-  reviewQuerySchema, publicWatchlistQuerySchema, watchlistInputSchema, fieldErrors,
+  reviewQuerySchema, publicWatchlistQuerySchema, fieldErrors,
   type PublicWatchlistQuery, type WatchlistInput,
 } from '../../validation/schemas';
 import { edgeCached, CACHE_NS, NO_STORE } from '../lib/cache';
@@ -27,6 +27,7 @@ import { rateLimit } from '../middleware/ratelimit';
 import { requireAdmin, requireCsrf } from '../middleware/auth';
 import { parseYearRange } from '../lib/year';
 import * as F from '../lib/form';
+import { leerFormularioPendiente } from '../lib/pendientes';
 import { WatchlistService } from '../services/watchlist';
 import type { Container } from '../services/container';
 import { htmlToText } from '../lib/sanitize';
@@ -585,39 +586,6 @@ publicRoutes.post('/pendientes/:id/editar', requireAdmin, requireCsrf, async (c)
    */
   return c.redirect('/pendientes?ok=1', 303);
 });
-
-/**
- * Del formulario al esquema de dominio.
- *
- * El año llega como **texto** —«2020-2022», «2023-actualidad»— y se traduce
- * aquí a los tres campos que se guardan. La traducción vive en el adaptador del
- * formulario y no en el esquema a propósito: el esquema valida lo que se guarda,
- * y cómo se escriba una fecha en un `input` es cosa de quien lee el formulario.
- */
-async function leerFormularioPendiente(c: Context<AppEnv>) {
-  const body = await c.req.parseBody({ all: true });
-  const periodo = parseYearRange(F.str(body, 'year', 40));
-
-  return watchlistInputSchema.safeParse({
-    titleEs: F.strOrEmpty(body, 'titleEs', 200),
-    titleOriginal: F.str(body, 'titleOriginal', 200),
-    contentType: F.str(body, 'contentType', 20),
-    categoryId: F.str(body, 'categoryId', 40) ?? null,
-    year: periodo.year,
-    yearEnd: periodo.yearEnd,
-    yearOngoing: periodo.yearOngoing,
-    seasons: F.num(body, 'seasons') ?? null,
-    creator: F.str(body, 'creator', 200),
-    note: F.str(body, 'note', 500),
-    sourceUrl: F.str(body, 'sourceUrl', 500) ?? '',
-    priority: F.str(body, 'priority', 10) ?? 'MEDIUM',
-    status: F.str(body, 'status', 20) ?? 'PENDING',
-    isPublic: F.bool(body, 'isPublic'),
-    coverKey: F.str(body, 'coverKey', 120) ?? null,
-    coverAlt: F.str(body, 'coverAlt', 200),
-    sortOrder: F.num(body, 'sortOrder') ?? 0,
-  });
-}
 
 // ---------------------------------------------------------- recomendaciones --
 /*

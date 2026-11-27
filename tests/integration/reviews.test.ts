@@ -165,6 +165,64 @@ describe('CRUD de reseñas', () => {
     expect(response.status).toBe(400);
   });
 
+  /*
+   * Un formulario rechazado vuelve con lo escrito.
+   *
+   * La nota fuera de rango la deja pasar el navegador —el deslizador no llega
+   * a 99, pero un formulario a mano sí— y la rechaza el servidor. Antes el
+   * alta volvía vacía y la edición con la versión guardada: la reseña entera
+   * perdida por un campo.
+   */
+  async function enviarYLeer(path: string, fields: Record<string, string>) {
+    const response = await SELF.fetch(`${ORIGIN}${path}`, {
+      method: 'POST',
+      body: new URLSearchParams({ _csrf: session.csrf, ...fields }),
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Cookie: session.cookie,
+        Origin: ORIGIN,
+        'Sec-Fetch-Site': 'same-origin',
+      },
+      redirect: 'manual',
+    });
+    return { status: response.status, html: await response.text() };
+  }
+
+  it('un alta rechazada vuelve con lo escrito, y con el cuerpo saneado', async () => {
+    const { status, html } = await enviarYLeer('/admin/resenas/nueva', {
+      titleEs: 'Título que no se pierde',
+      contentType: 'MOVIE',
+      ratingHalf: '99',
+      summary: 'Un resumen escrito a mano',
+      bodyHtml: '<p>Un cuerpo largo que no se pierde</p><script>alert(1)</script>',
+    });
+    expect(status).toBe(400);
+    expect(html).toContain('value="Título que no se pierde"');
+    expect(html).toContain('Un resumen escrito a mano');
+    expect(html).toContain('Un cuerpo largo que no se pierde');
+    expect(html).not.toContain('<script>alert(1)</script>');
+    // Sigue siendo un alta: se envía a `nueva`, no a una reseña que no existe.
+    expect(html).toContain('action="/admin/resenas/nueva"');
+  });
+
+  it('una edición rechazada vuelve con lo cambiado, no con lo guardado', async () => {
+    const { id } = await createReview(session, { title: 'Título guardado antes' });
+    const { status, html } = await enviarYLeer(`/admin/resenas/${id}`, {
+      titleEs: 'Título cambiado sin guardar',
+      contentType: 'MOVIE',
+      ratingHalf: '99',
+      bodyHtml: '<p>Cuerpo cambiado sin guardar</p>',
+    });
+    expect(status).toBe(400);
+    expect(html).toContain('value="Título cambiado sin guardar"');
+    expect(html).toContain('Cuerpo cambiado sin guardar');
+    expect(html).toContain(`action="/admin/resenas/${id}"`);
+
+    // Y en la base sigue lo de antes: rechazar no guarda nada.
+    const fila = await env.DB.prepare('SELECT title_es FROM reviews WHERE id = ?').bind(id).first<{ title_es: string }>();
+    expect(fila?.title_es).toBe('Título guardado antes');
+  });
+
   it('ignora campos no declarados (mass assignment)', async () => {
     const response = await adminPost('/admin/resenas/nueva', {
       titleEs: 'Intento de inyección',

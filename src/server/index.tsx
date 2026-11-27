@@ -7,7 +7,7 @@ import { booksRoutes } from './routes/books';
 import { mobileRoutes } from './routes/movil';
 import { publicApi } from './routes/api-public';
 import { adminRoutes } from './routes/admin';
-import { AppError } from './lib/http';
+import { AppError, apiError } from './lib/http';
 import { NO_STORE } from './lib/cache';
 import { Layout } from './views/layout';
 import { ErrorPage } from './views/pages/static';
@@ -100,14 +100,12 @@ booksApp.onError((err, c) => {
 
   if (!(c.req.header('Accept') ?? '').includes('text/html')) {
     return c.json(
-      {
-        ok: false,
-        error: {
-          code: isApp ? err.code : 'internal_error',
-          message: isApp ? err.message : 'Se ha producido un error inesperado.',
-        },
+      apiError(
+        isApp ? err.code : 'internal_error',
+        isApp ? err.message : 'Se ha producido un error inesperado.',
+        undefined,
         requestId,
-      },
+      ),
       status as 400,
       { 'Cache-Control': NO_STORE },
     );
@@ -179,15 +177,12 @@ app.onError((err, c) => {
   const wantsHtml = (c.req.header('Accept') ?? '').includes('text/html');
   if (!wantsHtml) {
     return c.json(
-      {
-        ok: false,
-        error: {
-          code: isApp ? err.code : 'internal_error',
-          message: isApp ? err.message : 'Se ha producido un error inesperado.',
-          details: isApp ? err.details : undefined,
-        },
+      apiError(
+        isApp ? err.code : 'internal_error',
+        isApp ? err.message : 'Se ha producido un error inesperado.',
+        isApp ? err.details : undefined,
         requestId,
-      },
+      ),
       status as 400,
       headers,
     );

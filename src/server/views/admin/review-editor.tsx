@@ -13,6 +13,7 @@ import { LOOKUP_CONTENT_TYPES } from '../../lib/obras';
 import { computeEpisodeStats } from '../../lib/episode-stats';
 import { yearRangeToInput } from '../../lib/year';
 import { variantUrl } from '../../lib/images';
+import { CoverPanel } from '../components/cover-panel';
 import { Icon } from '../components/icons';
 import { AdminPage, CsrfField, Field, Flash } from './shared';
 
@@ -27,14 +28,24 @@ export interface ReviewEditorProps {
   csrfToken: string;
   errors?: Record<string, string>;
   flash?: { kind: 'ok' | 'error'; message: string } | null;
+  /**
+   * Lo que se acaba de enviar, cuando el servidor lo ha rechazado.
+   *
+   * `review` decide el **modo** —alta o edición, a dónde se envía, el enlace
+   * «Ver» y los episodios— y esto, si viene, los **campos**. Antes eran la
+   * misma cosa, y por eso un error devolvía el editor vacío o con la versión
+   * guardada en vez de con lo escrito.
+   */
+  valores?: ReviewDetail | null;
 }
 
 export const ReviewEditorPage: FC<ReviewEditorProps> = (props) => {
   const { review, categories, genres, platforms, episodes = [], csrfToken, errors = {}, env } = props;
+  const campos = props.valores ?? review;
   const isNew = review === null;
   const action = isNew ? '/admin/resenas/nueva' : `/admin/resenas/${review.id}`;
-  const cover = variantUrl(env, review?.coverKey, 'card');
-  const selectedGenres = new Set(review?.genres.map((g) => g.id) ?? []);
+  const cover = variantUrl(env, campos?.coverKey, 'card');
+  const selectedGenres = new Set(campos?.genres.map((g) => g.id) ?? []);
 
   /*
    * Lo que sólo tiene sentido en lo que se emite por temporadas, igual que en
@@ -43,7 +54,7 @@ export const ReviewEditorPage: FC<ReviewEditorProps> = (props) => {
    * así que es ése el que decide —no un valor escrito aquí, que se quedaría
    * atrás si la lista cambia de orden—. La isla lo rehace al cambiarlo.
    */
-  const contentType = review?.contentType ?? CONTENT_TYPES[0];
+  const contentType = campos?.contentType ?? CONTENT_TYPES[0];
   const serial = isSerial(contentType);
   const porTomos = hasVolumes(contentType);
   const serialTypes = SERIAL_CONTENT_TYPES.join(' ');
@@ -136,7 +147,7 @@ export const ReviewEditorPage: FC<ReviewEditorProps> = (props) => {
                 class="input input--lg"
                 type="text"
                 name="titleEs"
-                value={review?.titleEs ?? ''}
+                value={campos?.titleEs ?? ''}
                 required
                 maxlength={200}
               />
@@ -149,7 +160,7 @@ export const ReviewEditorPage: FC<ReviewEditorProps> = (props) => {
                   class="input"
                   type="text"
                   name="titleOriginal"
-                  value={review?.titleOriginal ?? ''}
+                  value={campos?.titleOriginal ?? ''}
                   maxlength={200}
                 />
               </Field>
@@ -164,7 +175,7 @@ export const ReviewEditorPage: FC<ReviewEditorProps> = (props) => {
                   class="input"
                   type="text"
                   name="otherTitles"
-                  value={review?.otherTitles.join('; ') ?? ''}
+                  value={campos?.otherTitles.join('; ') ?? ''}
                   maxlength={600}
                 />
               </Field>
@@ -177,7 +188,7 @@ export const ReviewEditorPage: FC<ReviewEditorProps> = (props) => {
               error={errors.summary}
             >
               <textarea id="f-summary" class="textarea" name="summary" rows={6} maxlength={4000}>
-                {review?.summary ?? ''}
+                {campos?.summary ?? ''}
               </textarea>
             </Field>
 
@@ -226,11 +237,11 @@ export const ReviewEditorPage: FC<ReviewEditorProps> = (props) => {
                   aria-label="Contenido de la reseña"
                   data-rte-surface
                 >
-                  {raw(review?.bodyHtml ?? '<p></p>')}
+                  {raw(campos?.bodyHtml ?? '<p></p>')}
                 </div>
                 {/* El HTML se vuelve a sanear en servidor antes de guardarse. */}
                 <textarea class="visually-hidden" name="bodyHtml" data-rte-input aria-hidden="true" tabindex={-1}>
-                  {review?.bodyHtml ?? ''}
+                  {campos?.bodyHtml ?? ''}
                 </textarea>
               </div>
             </Field>
@@ -241,34 +252,34 @@ export const ReviewEditorPage: FC<ReviewEditorProps> = (props) => {
               <h2 class="panel__title">Publicación</h2>
               <Field label="Estado" name="status">
                 <select id="f-status" class="select" name="status">
-                  <option value="DRAFT" selected={review?.status !== 'PUBLISHED'}>
+                  <option value="DRAFT" selected={campos?.status !== 'PUBLISHED'}>
                     Borrador
                   </option>
-                  <option value="PUBLISHED" selected={review?.status === 'PUBLISHED'}>
+                  <option value="PUBLISHED" selected={campos?.status === 'PUBLISHED'}>
                     Publicada
                   </option>
                 </select>
               </Field>
 
-              <EstrellasNota half={review?.ratingHalf ?? 0} />
+              <EstrellasNota half={campos?.ratingHalf ?? 0} />
 
               <label class="check">
-                <input type="checkbox" name="hasSpoilers" value="1" checked={review?.hasSpoilers === 1} />
+                <input type="checkbox" name="hasSpoilers" value="1" checked={campos?.hasSpoilers === 1} />
                 <span>Esta reseña contiene spoilers</span>
               </label>
 
               <Field label="Comentarios" name="commentsMode">
                 <select id="f-commentsMode" class="select" name="commentsMode">
-                  <option value="INHERIT" selected={(review?.commentsMode ?? 'INHERIT') === 'INHERIT'}>
+                  <option value="INHERIT" selected={(campos?.commentsMode ?? 'INHERIT') === 'INHERIT'}>
                     Según ajustes globales
                   </option>
-                  <option value="OPEN" selected={review?.commentsMode === 'OPEN'}>
+                  <option value="OPEN" selected={campos?.commentsMode === 'OPEN'}>
                     Abiertos (anónimos)
                   </option>
-                  <option value="AUTH" selected={review?.commentsMode === 'AUTH'}>
+                  <option value="AUTH" selected={campos?.commentsMode === 'AUTH'}>
                     Sólo con sesión
                   </option>
-                  <option value="CLOSED" selected={review?.commentsMode === 'CLOSED'}>
+                  <option value="CLOSED" selected={campos?.commentsMode === 'CLOSED'}>
                     Cerrados
                   </option>
                 </select>
@@ -281,44 +292,7 @@ export const ReviewEditorPage: FC<ReviewEditorProps> = (props) => {
               </div>
             </section>
 
-            <section class="panel">
-              <h2 class="panel__title">Portada</h2>
-              <div class="cover-uploader" data-cover-uploader>
-                <div class="cover-uploader__preview">
-                  {cover ? (
-                    <img src={cover} alt="Portada actual" data-cover-preview width="200" height="300" />
-                  ) : (
-                    <div class="cover-uploader__empty" data-cover-preview-empty>
-                      Sin portada
-                    </div>
-                  )}
-                </div>
-                <input type="hidden" name="coverKey" value={review?.coverKey ?? ''} data-cover-key />
-                <label class="btn btn--ghost btn--block">
-                  <span>Subir imagen</span>
-                  <input
-                    type="file"
-                    class="visually-hidden"
-                    accept="image/jpeg,image/png,image/webp,image/avif"
-                    data-cover-input
-                  />
-                </label>
-                <button type="button" class="btn btn--link" data-cover-remove>
-                  Quitar portada
-                </button>
-                <p class="field__hint">JPEG, PNG, WebP o AVIF. Máximo 5 MB.</p>
-                <Field label="Texto alternativo" name="coverAlt">
-                  <input
-                    id="f-coverAlt"
-                    class="input"
-                    type="text"
-                    name="coverAlt"
-                    value={review?.coverAlt ?? ''}
-                    maxlength={200}
-                  />
-                </Field>
-              </div>
-            </section>
+            <CoverPanel coverUrl={cover} coverKey={campos?.coverKey ?? null} coverAlt={campos?.coverAlt ?? null} />
 
             <section class="panel">
               <h2 class="panel__title">Ficha</h2>
@@ -331,7 +305,7 @@ export const ReviewEditorPage: FC<ReviewEditorProps> = (props) => {
                   data-content-type
                 >
                   {CONTENT_TYPES.map((type) => (
-                    <option value={type} selected={review?.contentType === type}>
+                    <option value={type} selected={campos?.contentType === type}>
                       {CONTENT_TYPE_LABELS[type]}
                     </option>
                   ))}
@@ -342,7 +316,7 @@ export const ReviewEditorPage: FC<ReviewEditorProps> = (props) => {
                 <select id="f-categoryId" class="select" name="categoryId">
                   <option value="">Sin categoría</option>
                   {categories.map((category) => (
-                    <option value={category.id} selected={review?.categoryId === category.id}>
+                    <option value={category.id} selected={campos?.categoryId === category.id}>
                       {category.name}
                     </option>
                   ))}
@@ -366,7 +340,7 @@ export const ReviewEditorPage: FC<ReviewEditorProps> = (props) => {
                     class="input"
                     type="text"
                     name="year"
-                    value={yearRangeToInput(review)}
+                    value={yearRangeToInput(campos)}
                     maxlength={40}
                     placeholder={serial ? '2020-2022' : '2019'}
                     data-placeholder-types={serialTypes}
@@ -383,17 +357,17 @@ export const ReviewEditorPage: FC<ReviewEditorProps> = (props) => {
                   ) : null}
                 </div>
                 <Field label="País" name="country">
-                  <input id="f-country" class="input" type="text" name="country" value={review?.country ?? ''} maxlength={100} />
+                  <input id="f-country" class="input" type="text" name="country" value={campos?.country ?? ''} maxlength={100} />
                 </Field>
               </div>
 
               <Field label="Autor / director / creador" name="creator">
-                <input id="f-creator" class="input" type="text" name="creator" value={review?.creator ?? ''} maxlength={200} />
+                <input id="f-creator" class="input" type="text" name="creator" value={campos?.creator ?? ''} maxlength={200} />
               </Field>
 
               <div class="editor__row editor__row--3">
                 <Field label="Duración (min)" name="durationMin">
-                  <input id="f-durationMin" class="input" type="number" name="durationMin" value={review?.durationMin ?? ''} min={1} />
+                  <input id="f-durationMin" class="input" type="number" name="durationMin" value={campos?.durationMin ?? ''} min={1} />
                 </Field>
                 {/*
                   Episodios va con temporadas —lo que se emite por entregas—, y
@@ -408,7 +382,7 @@ export const ReviewEditorPage: FC<ReviewEditorProps> = (props) => {
                   hidden={!serial && !errors.episodes}
                 >
                   <Field label="Episodios" name="episodes" error={errors.episodes}>
-                    <input id="f-episodes" class="input" type="number" name="episodes" value={review?.episodes ?? ''} min={1} />
+                    <input id="f-episodes" class="input" type="number" name="episodes" value={campos?.episodes ?? ''} min={1} />
                   </Field>
                 </div>
                 <div
@@ -417,7 +391,7 @@ export const ReviewEditorPage: FC<ReviewEditorProps> = (props) => {
                   hidden={!porTomos && !errors.volumes}
                 >
                   <Field label="Volúmenes" name="volumes" error={errors.volumes}>
-                    <input id="f-volumes" class="input" type="number" name="volumes" value={review?.volumes ?? ''} min={1} />
+                    <input id="f-volumes" class="input" type="number" name="volumes" value={campos?.volumes ?? ''} min={1} />
                   </Field>
                 </div>
               </div>
@@ -433,7 +407,7 @@ export const ReviewEditorPage: FC<ReviewEditorProps> = (props) => {
                     class="input input--sm"
                     type="number"
                     name="seasons"
-                    value={review?.seasons ?? ''}
+                    value={campos?.seasons ?? ''}
                     min={1}
                     max={200}
                   />
@@ -461,14 +435,14 @@ export const ReviewEditorPage: FC<ReviewEditorProps> = (props) => {
             <section class="panel">
               <h2 class="panel__title">SEO</h2>
               <Field label="Slug" name="slug" hint="Se genera del título si lo dejas vacío.">
-                <input id="f-slug" class="input" type="text" name="slug" value={review?.slug ?? ''} maxlength={90} />
+                <input id="f-slug" class="input" type="text" name="slug" value={campos?.slug ?? ''} maxlength={90} />
               </Field>
               <Field label="Title SEO" name="seoTitle">
-                <input id="f-seoTitle" class="input" type="text" name="seoTitle" value={review?.seoTitle ?? ''} maxlength={70} />
+                <input id="f-seoTitle" class="input" type="text" name="seoTitle" value={campos?.seoTitle ?? ''} maxlength={70} />
               </Field>
               <Field label="Meta description" name="seoDescription">
                 <textarea id="f-seoDescription" class="textarea" name="seoDescription" rows={2} maxlength={180}>
-                  {review?.seoDescription ?? ''}
+                  {campos?.seoDescription ?? ''}
                 </textarea>
               </Field>
             </section>
@@ -478,10 +452,10 @@ export const ReviewEditorPage: FC<ReviewEditorProps> = (props) => {
         <section class="panel">
           <h2 class="panel__title">Dónde verlo / dónde encontrarlo</h2>
           <div class="platform-rows" data-platform-rows>
-            {(review?.platforms ?? []).map((entry, index) => (
+            {(campos?.platforms ?? []).map((entry, index) => (
               <PlatformRow platforms={platforms} index={index} value={entry} />
             ))}
-            <PlatformRow platforms={platforms} index={review?.platforms.length ?? 0} value={null} />
+            <PlatformRow platforms={platforms} index={campos?.platforms.length ?? 0} value={null} />
           </div>
           <button type="button" class="btn btn--ghost" data-platform-add>
             Añadir plataforma

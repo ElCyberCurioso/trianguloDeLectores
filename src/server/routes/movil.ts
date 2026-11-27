@@ -8,15 +8,14 @@ import {
   MAX_DEVICES_PER_USER,
 } from '../lib/device-auth';
 import { DocumentService } from '../services/documents';
-import { LibraryService } from '../services/library';
+import { LibraryService, altaDeLibro, consultaDeBiblioteca, fichaDeLibro } from '../services/library';
 import { bookCoverUrl } from '../lib/books';
 import {
   deviceLoginSchema, syncPullSchema, syncPushSchema, pageCountSchema, idSchema,
-  librarySearchSchema, libraryBookSchema, isbnSchema,
+  libraryBookSchema, isbnSchema,
 } from '../../validation/schemas';
-import { sortLibrary, LIBRARY_SORT_DEFAULT } from '../lib/library-sort';
-import { parseIsbn } from '../lib/isbn';
-import type { LibraryRecord, LibraryStatus } from '../../db/repos/library';
+import { sortLibrary } from '../lib/library-sort';
+import type { LibraryRecord } from '../../db/repos/library';
 import type { SessionUser } from '../lib/auth';
 import type { DocumentWithProgress } from '../../db/repos/documents';
 
@@ -389,14 +388,7 @@ function toMobileBook(book: LibraryRecord) {
  * elige un comparador ya escrito y nunca una columna ni SQL que venga de fuera.
  */
 mobileRoutes.get('/biblioteca', async (c) => {
-  const parsed = librarySearchSchema.safeParse({
-    q: c.req.query('q') ?? '',
-    status: c.req.query('status') ?? 'ALL',
-    sort: c.req.query('sort') ?? LIBRARY_SORT_DEFAULT,
-  });
-  const query = parsed.success
-    ? parsed.data
-    : { q: undefined, status: 'ALL' as const, sort: LIBRARY_SORT_DEFAULT };
+  const query = consultaDeBiblioteca((nombre) => c.req.query(nombre));
 
   const container = c.get('container');
   const [books, counters] = await Promise.all([
@@ -458,26 +450,8 @@ mobileRoutes.post('/biblioteca', async (c) => {
   const parsed = libraryBookSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) throw badRequest('invalid_book', 'Revisa los campos: el título es obligatorio');
 
-  const isbn = parsed.data.isbn13 ? parseIsbn(parsed.data.isbn13) : null;
   const id = await new LibraryService(c.get('container')).create(
-    {
-      isbn13: isbn?.isbn13 ?? null,
-      isbn10: isbn?.isbn10 ?? null,
-      title: parsed.data.title,
-      subtitle: parsed.data.subtitle ?? null,
-      authors: parsed.data.authors ?? null,
-      publisher: parsed.data.publisher ?? null,
-      publishedYear: parsed.data.publishedYear ?? null,
-      pageCount: parsed.data.pageCount ?? null,
-      language: parsed.data.language ?? null,
-      location: parsed.data.location ?? null,
-      status: parsed.data.status as LibraryStatus,
-      rating: parsed.data.rating ?? null,
-      notes: parsed.data.notes ?? null,
-      coverKey: parsed.data.coverKey || null,
-      coverUrl: parsed.data.coverUrl || null,
-      source: parsed.data.coverUrl || isbn ? 'OPENLIBRARY' : 'MANUAL',
-    },
+    altaDeLibro(parsed.data),
     await actorDelDispositivo(c),
   );
 
@@ -492,24 +466,9 @@ mobileRoutes.patch('/biblioteca/:id', async (c) => {
   const parsed = libraryBookSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) throw badRequest('invalid_book', 'Revisa los campos: el título es obligatorio');
 
-  const isbn = parsed.data.isbn13 ? parseIsbn(parsed.data.isbn13) : null;
   await new LibraryService(c.get('container')).update(
     id.data,
-    {
-      isbn13: isbn?.isbn13 ?? null,
-      isbn10: isbn?.isbn10 ?? null,
-      title: parsed.data.title,
-      subtitle: parsed.data.subtitle ?? null,
-      authors: parsed.data.authors ?? null,
-      publisher: parsed.data.publisher ?? null,
-      publishedYear: parsed.data.publishedYear ?? null,
-      pageCount: parsed.data.pageCount ?? null,
-      language: parsed.data.language ?? null,
-      location: parsed.data.location ?? null,
-      status: parsed.data.status as LibraryStatus,
-      rating: parsed.data.rating ?? null,
-      notes: parsed.data.notes ?? null,
-    },
+    fichaDeLibro(parsed.data),
     await actorDelDispositivo(c),
   );
 

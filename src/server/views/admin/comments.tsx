@@ -3,7 +3,7 @@ import { raw } from 'hono/html';
 import type { AdminCommentRow } from '../../../db/repos/comments';
 import { COMMENT_STATUSES, COMMENT_STATUS_LABELS } from '../../../types/domain';
 import { AdminPage, CsrfField } from './shared';
-import { Pagination, formatDateTime, EmptyState } from '../components/ui';
+import { Badge, Pagination, formatDateTime, isoDate, EmptyState, type BadgeTone } from '../components/ui';
 import { renderCommentBody } from '../../lib/sanitize';
 
 export interface AdminCommentsProps {
@@ -64,15 +64,13 @@ export const AdminCommentsPage: FC<AdminCommentsProps> = (props) => (
             <header class="mod-item__head">
               <div>
                 <strong class="mod-item__author">{comment.authorAlias}</strong>
-                <span class={`badge badge--${badgeTone(comment.status)}`}>
-                  {COMMENT_STATUS_LABELS[comment.status]}
-                </span>
+                <Badge tone={badgeTone(comment.status)}>{COMMENT_STATUS_LABELS[comment.status]}</Badge>
                 {comment.reportCount > 0 ? (
-                  <span class="badge badge--warn">{comment.reportCount} reportes</span>
+                  <Badge tone="warn">{comment.reportCount} reportes</Badge>
                 ) : null}
-                {comment.isDeleted ? <span class="badge badge--neutral">eliminado</span> : null}
+                {comment.isDeleted ? <Badge>eliminado</Badge> : null}
               </div>
-              <time datetime={new Date(comment.createdAt).toISOString()}>{formatDateTime(comment.createdAt)}</time>
+              <time datetime={isoDate(comment.createdAt)}>{formatDateTime(comment.createdAt)}</time>
             </header>
 
             <div class="mod-item__body">
@@ -132,7 +130,7 @@ export const AdminCommentsPage: FC<AdminCommentsProps> = (props) => (
   </AdminPage>
 );
 
-function badgeTone(status: string): string {
+function badgeTone(status: string): BadgeTone {
   switch (status) {
     case 'APPROVED':
       return 'ok';

@@ -121,7 +121,6 @@ export const MAX_SCORE_HALF = 20;
 
 /** Lo que se escribe en el formulario: de 0 a 10, de medio en medio. */
 export const MAX_SCORE = 10;
-export const SCORE_STEP = 0.5;
 
 /** De la nota que se escribe (7,5) a lo que se guarda (15). */
 export function scoreToHalf(score: number): number {
@@ -189,9 +188,6 @@ export const PRIORITY_LABELS: Record<Priority, string> = {
   MEDIUM: 'Media',
   LOW: 'Baja',
 };
-
-/** Orden de cola: alta primero. SQLite ordena texto, así que se mapea a número. */
-export const PRIORITY_WEIGHT: Record<Priority, number> = { HIGH: 0, MEDIUM: 1, LOW: 2 };
 
 /**
  * Criterios de ordenación del catálogo de la biblioteca.

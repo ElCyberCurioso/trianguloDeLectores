@@ -427,6 +427,50 @@ otra.
   formulario de la reseña: con `name` se enviaría con ella, y sin interceptar el
   Intro el navegador enviaría la reseña a medio escribir.
 
+## Reglas del alta de pendientes por enlace
+
+- **Se pega la ficha de IMDb o de FilmAffinity y se rellena el alta; no se crea
+  nada.** Mismas reglas que el buscador de fichas: sólo entra donde el campo
+  está vacío, el tipo sólo si no se ha cambiado a mano, y la portada la baja el
+  servidor y pasa por `uploadCover()`. Sólo en `/pendientes/nuevo`.
+- **El enlace sólo se reconoce; la dirección que se visita la construye el
+  servidor** con el identificador (`reconocerEnlace` y `enlaceCanonico`, en
+  `lib/ficha-enlace.ts`). Lista cerrada de dominios y de formas de ruta. Así esto
+  no puede convertirse en una petición a donde diga quien pega.
+- **FilmAffinity se lee con el agente propio y honesto, nunca disfrazado de
+  navegador**: una petición por enlace pegado, como la que haría el navegador de
+  quien lo pega. Se analiza con expresiones acotadas (`leerFichaFilmAffinity`,
+  con tests sobre HTML sintético), porque los tests unitarios corren en Node y
+  `HTMLRewriter` sólo existe en workerd. Si cambia el marcado, lo que falte sale
+  vacío; sin título no hay ficha.
+- **IMDb no se lee**: bloquea los accesos automáticos y sus condiciones lo
+  prohíben. Del enlace sólo se saca el `tt…` y la ficha se le pide a TMDB
+  (`fichaPorImdb`: `/find` y luego la ficha completa). **Sin `TMDB_API_KEY` dice
+  que falta la clave** y no pide nada.
+- **El póster de FilmAffinity es el tercer dominio de `traerPortada()`**, con la
+  versión `-large`: la que enseña la ficha mide 160 px de ancho.
+
+## Reglas de las piezas compartidas de las vistas
+
+- **Etiquetas de estado, con `Badge`**; nunca un `<span class="badge …">` a mano.
+  Había diecisiete, y el componente no lo usaba nadie.
+- **El panel de portada de reseñas y pendientes es `CoverPanel`.** Sus `data-*`
+  los leen la subida, el buscador de fichas y el alta por enlace: tocar uno es
+  romper los tres. El `accept` de cualquier campo de imagen es `IMAGE_ACCEPT`,
+  que sale de la misma lista que valida el servidor.
+- **Las columnas de un pendiente y la lectura de su formulario viven en
+  `lib/pendientes.ts`**; las de una reseña, en `columnasDe()` del servicio; la
+  ficha de un libro, en `fichaDeLibro()` y `altaDeLibro()`. Eran copias campo a
+  campo en el alta, la edición y, en los libros, la web y el teléfono.
+- **Un formulario de reseña rechazado vuelve con lo escrito** (`borradorDeResena`,
+  con tests). `review` decide el modo del editor —alta o edición, a dónde se
+  envía— y `valores` los campos. Eran la misma cosa, y un error devolvía el alta
+  vacía y la edición con la versión guardada: la reseña entera perdida por un
+  campo. El cuerpo se sanea antes de volver, porque el editor lo pinta con
+  `raw()`.
+- **El cuerpo de un error de la API sale de `apiError()`**, en los manejadores y
+  en las rutas que validan: el cliente lee `error.message` en todos.
+
 ## Reglas del año y de las temporadas
 
 - **El año es un periodo, no un número.** `year` es el principio —la única
@@ -1144,9 +1188,13 @@ que cuestan media hora cada vez que se olvidan.
 - **Después de publicar, comprueba que lo servido es lo compilado**: `sha256sum`
   del binario local contra el que devuelve la descarga, y que el manifiesto
   anuncia esa misma versión.
-- El orden que ha funcionado: copia → migrar staging → verificar → desplegar
-  staging → probar → migrar producción → verificar → desplegar producción →
-  probar.
+- **Staging ya no se usa: todo va directo a producción** (decisión del 27 de
+  noviembre de 2026). Sin entorno de ensayo, el preflight completo es la única
+  red, y el orden es: preflight → copia de la base → migrar → verificar columna
+  a columna → desplegar → probar en producción. Los recursos de staging —Worker,
+  D1, R2, KV— siguen existiendo; borrarlos es una decisión aparte e irreversible.
+  El workflow de CI todavía tiene sus jobs de staging, que se saltan sin
+  secretos.
 
 ## Antes de dar algo por terminado
 
@@ -1163,7 +1211,7 @@ Para probar a mano: `npm run local` deja el entorno completo levantado
 
 ## Estado del proyecto
 
-*Al 16 de septiembre de 2026.*
+*Al 27 de noviembre de 2026.*
 
 Esta sección sólo recoge lo que **no se deduce de git**. Lo que está commiteado
 se mira con `git log` y `git show`, nunca leyendo un documento: describir aquí el
@@ -1171,12 +1219,12 @@ estado del árbol de trabajo salió mal tres veces —el documento se quedaba
 diciendo «pendiente» sobre algo que ya estaba en `HEAD`— y por eso se borró
 `CAMBIOS-PENDIENTES.md`, que existía justo para eso.
 
-- Desplegado en **staging** y en **producción**:
-  `https://triangulodelectores.site` y `https://staging.triangulodelectores.site`,
-  con la biblioteca privada en `books.triangulodelectores.site` y
-  `books-staging.triangulodelectores.site`.
-- **Los dos entornos llevan el mismo código entre sí**, con las **seis**
-  migraciones aplicadas (`0006_periodos_y_episodios` incluida).
+- Desplegado en **producción**: `https://triangulodelectores.site`, con la
+  biblioteca privada en `books.triangulodelectores.site`. Staging
+  (`staging.` y `books-staging.`) se dejó de usar el 27 de noviembre de 2026 y
+  ya no recibe despliegues; su código se quedó en el de ese día.
+- Producción lleva las **seis** migraciones aplicadas
+  (`0006_periodos_y_episodios` incluida).
 - **Lo desplegado y lo commiteado pueden no coincidir**: el despliegue lo hace
   el workflow de CI al empujar a `main`, así que la referencia de qué corre en
   producción es la versión que informa Cloudflare, no la última línea de este
@@ -1186,10 +1234,10 @@ diciendo «pendiente» sobre algo que ya estaba en `HEAD`— y por eso se borró
   catálogo de 229 libros importado desde MyLibrary. Es el dato que más condiciona
   qué merece la pena hacer: no hay tráfico que optimizar todavía.
 - **La aplicación Android existe y compila**, en `android/`. El APK firmado
-  **1.2.1** (versionCode 8) está publicado en el bucket de producción y se
-  descarga de `triangulodelectores.site/aplicacion`, con la misma firma que el
-  1.2.0 al que sustituye —huella `c7ad2857…`, comprobada con `apksigner` antes
-  de publicar, porque una firma distinta impediría actualizar—. **Nunca se ha
+  **1.7.0** (versionCode 18) está publicado en el bucket de producción y se
+  descarga de `triangulodelectores.site/aplicacion`, con la firma de siempre
+  —huella `c7ad2857…`, comprobada con `apksigner` antes de cada publicación,
+  porque una firma distinta impediría actualizar—. **Nunca se ha
   ejecutado en un teléfono**: no hay dispositivo ni emulador en la máquina de
   desarrollo, así que está verificada de compilación y firma, no de uso.
 - **El tamaño del APK no sirve para distinguir versiones**: la 1.2.0 y la 1.2.1
@@ -1202,6 +1250,16 @@ diciendo «pendiente» sobre algo que ya estaba en `HEAD`— y por eso se borró
   Perderlo significa no poder publicar más actualizaciones de la aplicación:
   cópialo a un sitio seguro. El APK de staging lleva `applicationId` propio
   (`…lector.staging`), así que convive con el de producción en el mismo teléfono.
+- **Producción no tiene `TMDB_API_KEY`.** Sin ella no hay buscador de fichas de
+  cine, series ni anime en el editor de reseñas —devuelve vacío sin avisar— ni
+  alta de pendientes desde un enlace de IMDb. Se pone con
+  `npx wrangler secret put TMDB_API_KEY --env production`.
+- **Staging no lleva cron**: la cuenta está por encima del tope de cinco del
+  plan Free y la API rechaza cualquier escritura en `/schedules`, incluso la
+  lista vacía. Se quitó borrando el Worker y volviendo a desplegarlo, lo que se
+  llevó sus secretos —hubo que reponerlos—. Mientras la cuenta siga por encima
+  del tope, `wrangler deploy --env staging` termina en error aunque el Worker
+  quede desplegado.
 - `www.triangulodelectores.site` **devuelve 522**: le queda un registro DNS
   apuntando a un origen muerto, el mismo caso que tuvo el apex. Sin resolver.
 - `wrangler.jsonc` no tiene marcadores pendientes: dominios, D1, KV, R2 y claves

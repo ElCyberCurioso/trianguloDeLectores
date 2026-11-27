@@ -59,7 +59,6 @@ export const loginSchema = z.object({
   password: z.string().min(8, 'Mínimo 8 caracteres').max(200),
   turnstileToken: z.string().max(2048).optional(),
 });
-export type LoginInput = z.infer<typeof loginSchema>;
 
 export const passwordSchema = z
   .string()
@@ -236,7 +235,6 @@ export const watchlistQuerySchema = z.object({
   page: z.coerce.number().int().min(1).max(2000).default(1),
   perPage: z.coerce.number().int().min(1).max(100).default(50),
 });
-export type WatchlistQueryInput = z.infer<typeof watchlistQuerySchema>;
 
 /**
  * El filtro de la página pública de pendientes.
@@ -456,12 +454,6 @@ export const pageCountSchema = z.object({
   pageCount: z.number().int().min(1).max(100_000),
 });
 
-export type DeviceLoginInput = z.infer<typeof deviceLoginSchema>;
-export type SyncPushInput = z.infer<typeof syncPushSchema>;
-export type SyncAnnotationInput = z.infer<typeof syncAnnotationSchema>;
-export type SyncBookmarkInput = z.infer<typeof syncBookmarkSchema>;
-export type SyncProgressInput = z.infer<typeof syncProgressSchema>;
-
 /**
  * ISBN tal y como llega del teclado o de la cámara. Aquí sólo se comprueba la
  * forma: el dígito de control lo valida `parseIsbn()`.
@@ -494,6 +486,15 @@ export const remoteCoverSchema = z.object({
   url: httpUrl(500),
 });
 
+/**
+ * El enlace de una ficha para rellenar un pendiente. Texto y no `httpUrl()`: se
+ * reconoce en el servidor contra una lista cerrada de sitios y de formas de
+ * ruta, y lo que no encaja no llega a pedirse.
+ */
+export const fichaDeEnlaceSchema = z.object({
+  url: z.string().trim().min(8).max(500),
+});
+
 export const LIBRARY_STATUSES = ['OWNED', 'READING', 'READ', 'LENT', 'WISHLIST'] as const;
 
 export const libraryBookSchema = z.object({
@@ -514,6 +515,7 @@ export const libraryBookSchema = z.object({
   coverKey: z.string().trim().max(120).optional().or(z.literal('')),
   coverUrl: z.string().trim().max(500).optional().or(z.literal('')),
 });
+export type LibraryBookInput = z.infer<typeof libraryBookSchema>;
 
 export const librarySearchSchema = z.object({
   q: optionalText(120),
@@ -524,11 +526,7 @@ export const librarySearchSchema = z.object({
   // comparadores: declararlos aquí otra vez sería tener dos fuentes.
   sort: z.enum(LIBRARY_SORTS).catch(LIBRARY_SORT_DEFAULT).default(LIBRARY_SORT_DEFAULT),
 });
-
-export type DocumentMetaInput = z.infer<typeof documentMetaSchema>;
-export type ReadingProgressInput = z.infer<typeof readingProgressSchema>;
-export type AnnotationCreateInput = z.infer<typeof annotationCreateSchema>;
-export type LibraryBookInput = z.infer<typeof libraryBookSchema>;
+export type LibrarySearchInput = z.infer<typeof librarySearchSchema>;
 
 /**
  * Dirección de una imagen que el servidor va a descargar para guardarla como

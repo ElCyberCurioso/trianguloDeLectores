@@ -3,7 +3,7 @@ import type { ReviewListItem } from '../../../db/repos/reviews';
 import type { Bindings } from '../../../types/env';
 import { CONTENT_TYPE_LABELS } from '../../../types/domain';
 import { variantUrl, coverSrcSet } from '../../lib/images';
-import { StarRating, formatDate } from './ui';
+import { StarRating, formatDate, isoDate } from './ui';
 import { Icon, MEDIA_ICON } from './icons';
 
 export interface ReviewCardProps {
@@ -83,7 +83,7 @@ export const ReviewCard: FC<ReviewCardProps> = ({ review, env, priority = false 
         </ul>
         <div class="card__stats">
           <CommentCount total={review.commentCount} />
-          <time datetime={review.publishedAt ? new Date(review.publishedAt).toISOString() : undefined}>
+          <time datetime={isoDate(review.publishedAt)}>
             {formatDate(review.publishedAt ?? review.updatedAt)}
           </time>
         </div>
@@ -142,7 +142,7 @@ export const ReviewLead: FC<{ review: ReviewListItem; env: Bindings }> = ({ revi
           {review.year ? <span>{review.year}</span> : null}
           {review.creator ? <span>{review.creator}</span> : null}
           <CommentCount total={review.commentCount} />
-          <time datetime={review.publishedAt ? new Date(review.publishedAt).toISOString() : undefined}>
+          <time datetime={isoDate(review.publishedAt)}>
             {formatDate(review.publishedAt ?? review.updatedAt)}
           </time>
         </div>

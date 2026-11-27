@@ -147,3 +147,116 @@ export async function fetchPoster(url: string): Promise<Uint8Array | null> {
     return null;
   }
 }
+
+/** Lo que TMDB sabe de una obra que se ha encontrado por su identificador de IMDb. */
+export interface FichaTmdb {
+  titulo: string;
+  tituloOriginal: string | null;
+  anio: number | null;
+  anioFin: number | null;
+  enEmision: boolean;
+  creador: string | null;
+  tipo: 'MOVIE' | 'SERIES' | 'ANIME';
+  temporadas: number | null;
+  portadaUrl: string | null;
+}
+
+/** El género «Animación» de TMDB, igual en películas y en series. */
+const GENERO_ANIMACION = 16;
+
+/** Series que todavía se emiten o se están rodando: su periodo sigue abierto. */
+const EN_EMISION = new Set(['Returning Series', 'In Production', 'Planned']);
+
+async function pedirTmdb(env: Pick<Bindings, 'TMDB_API_KEY'>, url: URL): Promise<unknown | 'no_disponible' | null> {
+  try {
+    const response = await fetch(url.toString(), {
+      headers: { Accept: 'application/json', Authorization: `Bearer ${env.TMDB_API_KEY}` },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) return 'no_disponible';
+    return await response.json();
+  } catch {
+    return 'no_disponible';
+  }
+}
+
+const nombres = (lista: unknown): string[] =>
+  Array.isArray(lista)
+    ? lista.map((p) => str((p as { name?: unknown } | null)?.name)).filter((n): n is string => n !== null)
+    : [];
+
+/**
+ * La ficha de una película o una serie a partir de su identificador de IMDb.
+ *
+ * Dos peticiones: `find` traduce el `tt…` al identificador de TMDB y dice si es
+ * película o serie, y la ficha completa trae lo que `find` no da —la dirección
+ * de una película, la creación, las temporadas y el final de una serie—. Si la
+ * segunda falla, se rellena con lo de la primera: mejor una ficha con menos
+ * campos que ninguna.
+ *
+ * Devuelve nulo si TMDB no conoce ese identificador, y `'no_disponible'` si no
+ * ha podido contestar: son dos cosas distintas para quien pegó el enlace.
+ */
+export async function fichaPorImdb(
+  env: Pick<Bindings, 'TMDB_API_KEY'>,
+  imdbId: string,
+): Promise<FichaTmdb | 'no_disponible' | null> {
+  if (!env.TMDB_API_KEY) return 'no_disponible';
+  // El identificador acaba en la ruta de la petición: sólo vale con su forma.
+  if (!/^tt\d{5,10}$/.test(imdbId)) return null;
+
+  const find = new URL(`${ORIGIN}/find/${imdbId}`);
+  find.searchParams.set('external_source', 'imdb_id');
+  find.searchParams.set('language', 'es-ES');
+  const encontrado = await pedirTmdb(env, find);
+  if (encontrado === 'no_disponible' || encontrado === null) return encontrado;
+
+  const respuesta = encontrado as { movie_results?: unknown; tv_results?: unknown };
+  const pelicula = Array.isArray(respuesta.movie_results) ? respuesta.movie_results[0] : undefined;
+  const serie = Array.isArray(respuesta.tv_results) ? respuesta.tv_results[0] : undefined;
+  const base = (pelicula ?? serie) as Record<string, unknown> | undefined;
+  if (!base || typeof base.id !== 'number') return null;
+  const esSerie = !pelicula;
+
+  const detalle = new URL(`${ORIGIN}/${esSerie ? 'tv' : 'movie'}/${base.id}`);
+  detalle.searchParams.set('language', 'es-ES');
+  if (!esSerie) detalle.searchParams.set('append_to_response', 'credits');
+  const completo = await pedirTmdb(env, detalle);
+  const ficha = { ...base, ...(completo && completo !== 'no_disponible' ? (completo as Record<string, unknown>) : {}) };
+
+  const titulo = esSerie ? str(ficha.name) : str(ficha.title);
+  if (!titulo) return null;
+  const original = esSerie ? str(ficha.original_name) : str(ficha.original_title);
+  const poster = str(ficha.poster_path);
+
+  const generos = [
+    ...(Array.isArray(ficha.genre_ids) ? ficha.genre_ids : []),
+    ...(Array.isArray(ficha.genres) ? ficha.genres.map((g) => (g as { id?: unknown } | null)?.id) : []),
+  ];
+  const japonesa = ficha.original_language === 'ja'
+    || (Array.isArray(ficha.origin_country) && ficha.origin_country.includes('JP'));
+  const tipo = !esSerie ? 'MOVIE' : generos.includes(GENERO_ANIMACION) && japonesa ? 'ANIME' : 'SERIES';
+
+  const direccion = !esSerie
+    ? nombres(((ficha.credits as { crew?: unknown } | undefined)?.crew as unknown[] | undefined)
+      ?.filter((p) => (p as { job?: unknown } | null)?.job === 'Director'))
+    : nombres(ficha.created_by);
+
+  const enEmision = esSerie && EN_EMISION.has(String(ficha.status ?? ''));
+  const temporadas = esSerie && typeof ficha.number_of_seasons === 'number' && ficha.number_of_seasons > 0
+    ? ficha.number_of_seasons
+    : null;
+
+  return {
+    titulo,
+    tituloOriginal: original && original !== titulo ? original : null,
+    anio: year(esSerie ? ficha.first_air_date : ficha.release_date),
+    anioFin: esSerie && !enEmision ? year(ficha.last_air_date) : null,
+    enEmision,
+    creador: direccion.length ? [...new Set(direccion)].join(', ') : null,
+    tipo,
+    temporadas,
+    portadaUrl: poster ? `${IMAGES_ORIGIN}/t/p/${POSTER_SIZE}${poster}` : null,
+  };
+}

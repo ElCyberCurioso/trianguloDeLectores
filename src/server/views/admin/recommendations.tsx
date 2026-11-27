@@ -5,7 +5,7 @@ import {
   type RecommendationStatus,
 } from '../../../types/domain';
 import { AdminPage, CsrfField } from './shared';
-import { EmptyState, Pagination, formatDateTime } from '../components/ui';
+import { Badge, EmptyState, Pagination, formatDateTime } from '../components/ui';
 import { Icon, MEDIA_ICON } from '../components/icons';
 import { safeUrl } from '../../lib/sanitize';
 
@@ -89,15 +89,15 @@ const RecommendationItem: FC<{ item: RecommendationRow; csrfToken: string }> = (
       <div class="mod-item__head">
         <div class="queue-item__head">
           <span class="queue-item__title">{item.titleEs}</span>
-          <span class="badge">
+          <Badge>
             <Icon name={MEDIA_ICON[item.contentType] ?? 'bookmark'} size={11} />
             {CONTENT_TYPE_LABELS[item.contentType]}
-          </span>
-          <span class={`badge badge--${pendiente ? 'alert' : item.status === 'ACCEPTED' ? 'ok' : 'neutral'}`}>
+          </Badge>
+          <Badge tone={pendiente ? 'alert' : item.status === 'ACCEPTED' ? 'ok' : 'neutral'}>
             {RECOMMENDATION_STATUS_LABELS[item.status]}
-          </span>
+          </Badge>
           {item.resolution ? (
-            <span class="badge badge--accent">{RECOMMENDATION_RESOLUTION_LABELS[item.resolution]}</span>
+            <Badge tone="accent">{RECOMMENDATION_RESOLUTION_LABELS[item.resolution]}</Badge>
           ) : null}
         </div>
         <span class="comment__time">{formatDateTime(item.createdAt)}</span>

@@ -2,6 +2,7 @@ import type { Bindings } from '../../types/env';
 import type { ContentType } from '../../types/domain';
 import { searchWorks, fetchCover, isOpenLibraryCoverUrl, type WorkCandidate } from './openlibrary';
 import { searchTitles, fetchPoster, isTmdbImageUrl } from './tmdb';
+import { fetchFilmAffinityImage, isFilmAffinityImageUrl } from './ficha-enlace';
 
 /**
  * De qué catálogo se saca la ficha de cada tipo de obra.
@@ -25,10 +26,6 @@ const PROVEEDOR: Partial<Record<ContentType, 'openlibrary' | 'tmdb-movie' | 'tmd
 /** Los tipos que tienen buscador. Lo consume la vista para tapar el bloque. */
 export const LOOKUP_CONTENT_TYPES = Object.keys(PROVEEDOR) as ContentType[];
 
-export function tieneBuscador(type: ContentType): boolean {
-  return PROVEEDOR[type] !== undefined;
-}
-
 export async function buscarObras(
   env: Pick<Bindings, 'TMDB_API_KEY'>,
   query: string,
@@ -46,11 +43,14 @@ export async function buscarObras(
  * Trae la imagen que ha ofrecido la búsqueda.
  *
  * El despacho va **por dominio**, que es la única lista de sitios de los que se
- * descarga. Una dirección que no sea de ninguno de los dos no se pide: es la
- * guarda que impide que este endpoint sea una petición a donde diga el cliente.
+ * descarga: Open Library, TMDB y los pósteres de FilmAffinity, que es de donde
+ * sale la portada de un pendiente dado de alta por su enlace. Una dirección que
+ * no sea de ninguno no se pide: es la guarda que impide que este endpoint sea
+ * una petición a donde diga el cliente.
  */
 export async function traerPortada(url: string): Promise<Uint8Array | null> {
   if (isOpenLibraryCoverUrl(url)) return fetchCover(url);
   if (isTmdbImageUrl(url)) return fetchPoster(url);
+  if (isFilmAffinityImageUrl(url)) return fetchFilmAffinityImage(url);
   return null;
 }

@@ -2,6 +2,7 @@ import type { FC } from 'hono/jsx';
 import { Icon } from '../components/icons';
 import type { LibraryCounters, LibraryRecord } from '../../../db/repos/library';
 import { bookCoverUrl } from '../../lib/books';
+import { IMAGE_ACCEPT } from '../../lib/images';
 import { LIBRARY_SORT_LABELS, type LibrarySort } from '../../lib/library-sort';
 
 const STATUS_LABEL: Record<string, string> = {
@@ -269,7 +270,7 @@ export const BookEditorPage: FC<{
           </div>
           <label class="btn btn--ghost btn--block">
             <span>Subir imagen</span>
-            <input type="file" class="visually-hidden" accept="image/jpeg,image/png,image/webp,image/avif" data-cover-input />
+            <input type="file" class="visually-hidden" accept={IMAGE_ACCEPT} data-cover-input />
           </label>
         </div>
 

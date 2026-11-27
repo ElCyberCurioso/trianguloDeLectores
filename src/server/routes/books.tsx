@@ -13,20 +13,18 @@ import { attemptLogin } from '../lib/login';
 import { clearSessionCookie, revokeSession } from '../lib/auth';
 import { badRequest, notFound, ok, tooLarge } from '../lib/http';
 import { DocumentService } from '../services/documents';
-import { LibraryService } from '../services/library';
+import { LibraryService, altaDeLibro, consultaDeBiblioteca, fichaDeLibro } from '../services/library';
 import { runLibraryBackup, listBackups, isBackupKey } from '../services/backup';
 import { DevicesPage } from '../views/books/devices';
 import { bookCoverKeyFromPath, MAX_PDF_BYTES } from '../lib/books';
-import { parseIsbn } from '../lib/isbn';
 import { mapMyLibraryBook } from '../lib/mylibrary';
-import { sortLibrary, LIBRARY_SORT_DEFAULT } from '../lib/library-sort';
+import { sortLibrary } from '../lib/library-sort';
 import {
   documentMetaSchema, documentPatchSchema, readingProgressSchema,
   annotationCreateSchema, annotationPatchSchema, isbnSchema,
-  libraryBookSchema, librarySearchSchema, idSchema, coverUrlSchema, myLibraryBookSchema,
+  libraryBookSchema, idSchema, coverUrlSchema, myLibraryBookSchema,
 } from '../../validation/schemas';
 import * as F from '../lib/form';
-import type { LibraryStatus } from '../../db/repos/library';
 
 /**
  * Subdominio privado `books.`.
@@ -364,14 +362,7 @@ booksRoutes.put(
 
 // ========================================================== BIBLIOTECA =====
 booksRoutes.get('/biblioteca', async (c) => {
-  const parsed = librarySearchSchema.safeParse({
-    q: c.req.query('q') ?? '',
-    status: c.req.query('status') ?? 'ALL',
-    sort: c.req.query('sort') ?? LIBRARY_SORT_DEFAULT,
-  });
-  const query = parsed.success
-    ? parsed.data
-    : { q: undefined, status: 'ALL' as const, sort: LIBRARY_SORT_DEFAULT };
+  const query = consultaDeBiblioteca((nombre) => c.req.query(nombre));
 
   const container = c.get('container');
   const [books, counters] = await Promise.all([
@@ -432,26 +423,8 @@ booksRoutes.post('/biblioteca', async (c) => {
     return shell(c, 'Añadir libro', <BookEditorPage book={null} csrfToken={c.get('csrfToken')} error="Revisa los campos marcados: el título es obligatorio." />);
   }
 
-  const isbn = parsed.data.isbn13 ? parseIsbn(parsed.data.isbn13) : null;
   const id = await new LibraryService(c.get('container')).create(
-    {
-      isbn13: isbn?.isbn13 ?? null,
-      isbn10: isbn?.isbn10 ?? null,
-      title: parsed.data.title,
-      subtitle: parsed.data.subtitle ?? null,
-      authors: parsed.data.authors ?? null,
-      publisher: parsed.data.publisher ?? null,
-      publishedYear: parsed.data.publishedYear ?? null,
-      pageCount: parsed.data.pageCount ?? null,
-      language: parsed.data.language ?? null,
-      location: parsed.data.location ?? null,
-      status: parsed.data.status as LibraryStatus,
-      rating: parsed.data.rating ?? null,
-      notes: parsed.data.notes ?? null,
-      coverKey: parsed.data.coverKey || null,
-      coverUrl: parsed.data.coverUrl || null,
-      source: parsed.data.coverUrl || isbn ? 'OPENLIBRARY' : 'MANUAL',
-    },
+    altaDeLibro(parsed.data),
     c.get('user')!,
   );
   return c.redirect(`/biblioteca/${id}`, 303);
@@ -516,25 +489,9 @@ booksRoutes.post('/biblioteca/:id', async (c) => {
   const parsed = libraryBookSchema.safeParse(formToBook(body));
   if (!parsed.success) throw badRequest('invalid_input', 'Revisa los datos del libro');
 
-  const isbn = parsed.data.isbn13 ? parseIsbn(parsed.data.isbn13) : null;
   await new LibraryService(c.get('container')).update(
     id.data,
-    {
-      isbn13: isbn?.isbn13 ?? null,
-      isbn10: isbn?.isbn10 ?? null,
-      title: parsed.data.title,
-      subtitle: parsed.data.subtitle ?? null,
-      authors: parsed.data.authors ?? null,
-      publisher: parsed.data.publisher ?? null,
-      publishedYear: parsed.data.publishedYear ?? null,
-      pageCount: parsed.data.pageCount ?? null,
-      language: parsed.data.language ?? null,
-      location: parsed.data.location ?? null,
-      status: parsed.data.status as LibraryStatus,
-      rating: parsed.data.rating ?? null,
-      notes: parsed.data.notes ?? null,
-      coverKey: parsed.data.coverKey || null,
-    },
+    { ...fichaDeLibro(parsed.data), coverKey: parsed.data.coverKey || null },
     c.get('user')!,
   );
   return c.redirect('/biblioteca', 303);

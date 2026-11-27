@@ -19,6 +19,9 @@ export const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'im
 export type AllowedImageType = (typeof ALLOWED_IMAGE_TYPES)[number];
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
+
+/** Lo que admite el `accept` de un campo de portada. Sale de la misma lista que valida el servidor. */
+export const IMAGE_ACCEPT = ALLOWED_IMAGE_TYPES.join(',');
 export const MIN_IMAGE_BYTES = 64;
 
 const EXT_BY_TYPE: Record<AllowedImageType, string> = {

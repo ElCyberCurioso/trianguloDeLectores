@@ -3,6 +3,7 @@ import { raw } from 'hono/html';
 import type { Bindings } from '../../types/env';
 import { Icon } from './components/icons';
 import { BrandLockup } from './components/brand';
+import { Badge } from './components/ui';
 
 export interface SeoMeta {
   title: string;
@@ -212,7 +213,7 @@ const UserMenu: FC<{
           <a role="menuitem" href={item.href}>
             {item.label}
             {item.href === '/admin/comentarios' && badge > 0 ? (
-              <span class="badge badge--alert">{badge}</span>
+              <Badge tone="alert">{badge}</Badge>
             ) : null}
           </a>
         ))}
@@ -280,9 +281,9 @@ const SiteHeader: FC<{
             <a href={item.href} aria-current={esActiva(item.href, path) ? 'page' : undefined}>
               {item.label}
               {item.href === '/admin/comentarios' && badge > 0 ? (
-                <span class="badge badge--alert" aria-label={`${badge} cosas pendientes de revisar`}>
+                <Badge tone="alert" label={`${badge} cosas pendientes de revisar`}>
                   {badge}
-                </span>
+                </Badge>
               ) : null}
             </a>
           ))}

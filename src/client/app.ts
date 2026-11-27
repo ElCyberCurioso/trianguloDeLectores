@@ -6,6 +6,7 @@
 
 import { initCoverUploader } from './cover-uploader';
 import { initTypeFields } from './type-fields';
+import { initFichaDesdeEnlace } from './ficha-enlace';
 
 type ToastKind = 'ok' | 'error' | 'info';
 
@@ -153,38 +154,49 @@ function escapeAttr(value: string): string {
   return value.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 }
 
+// -------------------------------------------------- envío por fetch --
+/**
+ * Envía un formulario por `fetch` y avisa de cómo ha ido.
+ *
+ * Lo comparten el comentario y el reporte, que tenían el mismo bloque copiado:
+ * botón desactivado mientras tanto, el mensaje del servidor si dice que no, y
+ * «error de red» si ni contesta. Lo propio de cada uno va en [alAcertar].
+ */
+function enviarPorFetch<T>(form: HTMLFormElement, siFalla: string, alAcertar: (data: T) => void): void {
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (button) button.disabled = true;
+    try {
+      const response = await fetch(form.action, {
+        method: 'POST',
+        body: new FormData(form),
+        headers: { Accept: 'application/json', 'X-Requested-With': 'fetch' },
+        credentials: 'same-origin',
+      });
+      const payload = (await response.json()) as { ok: true; data: T } | { ok: false; error: { message: string } };
+      if (!response.ok || payload.ok === false) {
+        toast('error' in payload ? payload.error.message : siFalla, 'error');
+        return;
+      }
+      alAcertar(payload.data);
+    } catch {
+      toast('Error de red. Inténtalo de nuevo.', 'error');
+    } finally {
+      if (button) button.disabled = false;
+    }
+  });
+}
+
 // -------------------------------------------------------------- comentarios --
 function initCommentForms(scope: ParentNode = document): void {
   scope.querySelectorAll<HTMLFormElement>('[data-comment-form]:not([data-ready])').forEach((form) => {
     form.dataset.ready = '1';
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
-      if (button) button.disabled = true;
-      try {
-        const response = await fetch(form.action, {
-          method: 'POST',
-          body: new FormData(form),
-          headers: { Accept: 'application/json', 'X-Requested-With': 'fetch' },
-          credentials: 'same-origin',
-        });
-        const payload = (await response.json()) as
-          | { ok: true; data: { pending: boolean; message: string } }
-          | { ok: false; error: { message: string } };
-
-        if (!response.ok || payload.ok === false) {
-          toast('error' in payload ? payload.error.message : 'No se ha podido publicar el comentario.', 'error');
-          return;
-        }
-        toast(payload.data.message, 'ok');
-        form.reset();
-        resetTurnstile(form);
-        if (!payload.data.pending) window.setTimeout(() => location.reload(), 900);
-      } catch {
-        toast('Error de red. Inténtalo de nuevo.', 'error');
-      } finally {
-        if (button) button.disabled = false;
-      }
+    enviarPorFetch<{ pending: boolean; message: string }>(form, 'No se ha podido publicar el comentario.', (data) => {
+      toast(data.message, 'ok');
+      form.reset();
+      resetTurnstile(form);
+      if (!data.pending) window.setTimeout(() => location.reload(), 900);
     });
   });
 
@@ -207,32 +219,10 @@ function initCommentForms(scope: ParentNode = document): void {
 function initReportForms(scope: ParentNode = document): void {
   scope.querySelectorAll<HTMLFormElement>('[data-report-form]:not([data-ready])').forEach((form) => {
     form.dataset.ready = '1';
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
-      if (button) button.disabled = true;
-      try {
-        const response = await fetch(form.action, {
-          method: 'POST',
-          body: new FormData(form),
-          headers: { Accept: 'application/json', 'X-Requested-With': 'fetch' },
-          credentials: 'same-origin',
-        });
-        const payload = (await response.json()) as
-          | { ok: true; data: { message: string } }
-          | { ok: false; error: { message: string } };
-        if (!response.ok || payload.ok === false) {
-          toast('error' in payload ? payload.error.message : 'No se ha podido enviar el reporte.', 'error');
-          return;
-        }
-        toast(payload.data.message, 'ok');
-        form.closest('details')?.removeAttribute('open');
-        form.reset();
-      } catch {
-        toast('Error de red. Inténtalo de nuevo.', 'error');
-      } finally {
-        if (button) button.disabled = false;
-      }
+    enviarPorFetch<{ message: string }>(form, 'No se ha podido enviar el reporte.', (data) => {
+      toast(data.message, 'ok');
+      form.closest('details')?.removeAttribute('open');
+      form.reset();
     });
   });
 }
@@ -360,6 +350,9 @@ function boot(): void {
   initFlashFromQuery();
   initTypeFields();
   initCoverUploader(toast);
+  // El alta de un pendiente desde el enlace de su ficha. Sólo hay bloque en
+  // `/pendientes/nuevo`; en el resto de páginas no encuentra nada y no hace nada.
+  initFichaDesdeEnlace(toast);
   loadTurnstile();
 }
 

@@ -6,7 +6,7 @@ import {
 } from '../../../types/domain';
 import { variantUrl } from '../../lib/images';
 import { safeUrl } from '../../lib/sanitize';
-import { formatDate } from './ui';
+import { Badge, formatDate, type BadgeTone } from './ui';
 import { formatYearRange } from '../../lib/year';
 import { Icon } from './icons';
 
@@ -92,10 +92,10 @@ export const WatchlistCard: FC<{
         {item.note ? <p class="pending__note">{item.note}</p> : null}
 
         <div class="pending__footer">
-          <span class={`badge badge--${item.priority === 'HIGH' ? 'accent' : 'neutral'}`}>
+          <Badge tone={item.priority === 'HIGH' ? 'accent' : 'neutral'}>
             <span class="visually-hidden">Prioridad </span>
             {PRIORITY_LABELS[item.priority]}
-          </span>
+          </Badge>
           {item.reviewSlug ? (
             <a class="pending__link" href={`/resena/${item.reviewSlug}`}>
               Ver la reseña
@@ -149,12 +149,12 @@ export const WatchlistRowView: FC<{
           <a class="queue-item__title" href={`/admin/pendientes/${item.id}`}>
             {item.titleEs}
           </a>
-          <span class="badge">{CONTENT_TYPE_LABELS[item.contentType]}</span>
-          <span class={`badge badge--${statusTone(item.status)}`}>{WATCHLIST_STATUS_LABELS[item.status]}</span>
-          <span class={`badge badge--${item.priority === 'HIGH' ? 'alert' : item.priority === 'LOW' ? 'neutral' : 'warn'}`}>
+          <Badge>{CONTENT_TYPE_LABELS[item.contentType]}</Badge>
+          <Badge tone={statusTone(item.status)}>{WATCHLIST_STATUS_LABELS[item.status]}</Badge>
+          <Badge tone={item.priority === 'HIGH' ? 'alert' : item.priority === 'LOW' ? 'neutral' : 'warn'}>
             {PRIORITY_LABELS[item.priority]}
-          </span>
-          {item.isPublic === 0 ? <span class="badge badge--neutral">Privado</span> : null}
+          </Badge>
+          {item.isPublic === 0 ? <Badge>Privado</Badge> : null}
         </div>
 
         <p class="queue-item__meta">
@@ -220,7 +220,7 @@ const Accion: FC<{
   </form>
 );
 
-function statusTone(status: WatchlistRow['status']): string {
+function statusTone(status: WatchlistRow['status']): BadgeTone {
   switch (status) {
     case 'IN_PROGRESS':
       return 'warn';

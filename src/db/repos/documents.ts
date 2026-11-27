@@ -112,6 +112,32 @@ export interface NewAnnotation {
  * Documentos PDF de la biblioteca privada, con su progreso de lectura y sus
  * anotaciones. Igual que el resto del proyecto, el SQL vive sólo aquí.
  */
+/**
+ * Lo que se lee de un documento para la estantería y para abrirlo: la ficha, su
+ * progreso y cuántas anotaciones vivas tiene. Lo comparten `list()` y `get()`,
+ * que lo tenían escrito dos veces, subconsulta incluida.
+ */
+const COLUMNAS_ESTANTERIA = {
+  id: documents.id,
+  title: documents.title,
+  author: documents.author,
+  r2Key: documents.r2Key,
+  sizeBytes: documents.sizeBytes,
+  checksum: documents.checksum,
+  pageCount: documents.pageCount,
+  coverKey: documents.coverKey,
+  notes: documents.notes,
+  createdAt: documents.createdAt,
+  updatedAt: documents.updatedAt,
+  lastReadAt: documents.lastReadAt,
+  progressPage: documentProgress.page,
+  progressScrollPct: documentProgress.scrollPct,
+  annotationCount: sql<number>`(
+    SELECT COUNT(*) FROM document_annotations a
+    WHERE a.document_id = ${documents.id} AND a.deleted_at IS NULL
+  )`,
+};
+
 export class DocumentRepository {
   private readonly db: Db;
 
@@ -122,26 +148,7 @@ export class DocumentRepository {
   /** Estantería: lo leído hace poco primero, y lo nunca abierto al final. */
   async list(): Promise<DocumentWithProgress[]> {
     const rows = await this.db
-      .select({
-        id: documents.id,
-        title: documents.title,
-        author: documents.author,
-        r2Key: documents.r2Key,
-        sizeBytes: documents.sizeBytes,
-        checksum: documents.checksum,
-        pageCount: documents.pageCount,
-        coverKey: documents.coverKey,
-        notes: documents.notes,
-        createdAt: documents.createdAt,
-        updatedAt: documents.updatedAt,
-        lastReadAt: documents.lastReadAt,
-        progressPage: documentProgress.page,
-        progressScrollPct: documentProgress.scrollPct,
-        annotationCount: sql<number>`(
-          SELECT COUNT(*) FROM document_annotations a
-          WHERE a.document_id = ${documents.id} AND a.deleted_at IS NULL
-        )`,
-      })
+      .select(COLUMNAS_ESTANTERIA)
       .from(documents)
       .leftJoin(documentProgress, eq(documentProgress.documentId, documents.id))
       .orderBy(desc(documents.lastReadAt), desc(documents.createdAt))
@@ -151,26 +158,7 @@ export class DocumentRepository {
 
   async get(id: string): Promise<DocumentWithProgress | null> {
     const row = await this.db
-      .select({
-        id: documents.id,
-        title: documents.title,
-        author: documents.author,
-        r2Key: documents.r2Key,
-        sizeBytes: documents.sizeBytes,
-        checksum: documents.checksum,
-        pageCount: documents.pageCount,
-        coverKey: documents.coverKey,
-        notes: documents.notes,
-        createdAt: documents.createdAt,
-        updatedAt: documents.updatedAt,
-        lastReadAt: documents.lastReadAt,
-        progressPage: documentProgress.page,
-        progressScrollPct: documentProgress.scrollPct,
-        annotationCount: sql<number>`(
-          SELECT COUNT(*) FROM document_annotations a
-          WHERE a.document_id = ${documents.id} AND a.deleted_at IS NULL
-        )`,
-      })
+      .select(COLUMNAS_ESTANTERIA)
       .from(documents)
       .leftJoin(documentProgress, eq(documentProgress.documentId, documents.id))
       .where(eq(documents.id, id))

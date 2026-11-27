@@ -6,6 +6,7 @@ import { AppError, notFound, badRequest, conflict } from '../lib/http';
 import { invalidateWatchlist } from '../lib/cache';
 import { uniqueSlug, slugify } from '../lib/slug';
 import { escapeHtml } from '../lib/sanitize';
+import { columnasDePendiente } from '../lib/pendientes';
 import { CONTENT_TYPE_LABELS } from '../../types/domain';
 import type { ContentType, WatchlistStatus } from '../../types/domain';
 
@@ -59,25 +60,10 @@ export class WatchlistService {
 
     await this.c.watchlist.insert({
       id,
-      titleEs: input.titleEs,
-      titleOriginal: input.titleOriginal ?? null,
-      contentType: input.contentType,
-      categoryId: input.categoryId ?? null,
-      year: input.year ?? null,
-      yearEnd: input.yearEnd ?? null,
-      yearOngoing: input.yearOngoing ? 1 : 0,
-      seasons: input.seasons ?? null,
-      creator: input.creator ?? null,
-      note: input.note ?? null,
-      sourceUrl: input.sourceUrl && input.sourceUrl.length ? input.sourceUrl : null,
-      priority: input.priority,
+      ...columnasDePendiente(input),
       status: yaResenada ? 'DONE' : input.status,
       reviewId: yaResenada?.id ?? null,
       completedAt: yaResenada ? now : null,
-      isPublic: input.isPublic ? 1 : 0,
-      coverKey: input.coverKey ?? null,
-      coverAlt: input.coverAlt ?? null,
-      sortOrder: input.sortOrder,
       createdBy: actor.id,
       createdAt: now,
       updatedAt: now,
@@ -111,23 +97,7 @@ export class WatchlistService {
     await this.assertSinDuplicado(input, id);
 
     await this.c.watchlist.update(id, {
-      titleEs: input.titleEs,
-      titleOriginal: input.titleOriginal ?? null,
-      contentType: input.contentType,
-      categoryId: input.categoryId ?? null,
-      year: input.year ?? null,
-      yearEnd: input.yearEnd ?? null,
-      yearOngoing: input.yearOngoing ? 1 : 0,
-      seasons: input.seasons ?? null,
-      creator: input.creator ?? null,
-      note: input.note ?? null,
-      sourceUrl: input.sourceUrl && input.sourceUrl.length ? input.sourceUrl : null,
-      priority: input.priority,
-      status: input.status,
-      isPublic: input.isPublic ? 1 : 0,
-      coverKey: input.coverKey ?? null,
-      coverAlt: input.coverAlt ?? null,
-      sortOrder: input.sortOrder,
+      ...columnasDePendiente(input),
       updatedAt: Date.now(),
       completedAt: input.status === 'DONE' || input.status === 'DROPPED' ? (existing.completedAt ?? Date.now()) : null,
     });

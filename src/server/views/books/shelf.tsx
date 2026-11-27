@@ -2,12 +2,8 @@ import type { FC } from 'hono/jsx';
 import { Icon } from '../components/icons';
 import type { DocumentWithProgress } from '../../../db/repos/documents';
 import { MAX_PDF_BYTES, bookCoverUrl } from '../../lib/books';
-
-/** Tamaño legible. Los PDF van de kilobytes a decenas de megas. */
-function formatSize(bytes: number): string {
-  const mb = bytes / 1024 / 1024;
-  return mb >= 1 ? `${mb.toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(bytes / 1024))} kB`;
-}
+import { IMAGE_ACCEPT } from '../../lib/images';
+import { formatBytes } from '../components/ui';
 
 /** Cuándo se abrió por última vez, ya redactado: sin fecha no se dice «leído». */
 function formatLastRead(ms: number | null): string {
@@ -108,7 +104,7 @@ export const ShelfPage: FC<{ documents: DocumentWithProgress[]; csrfToken: strin
                   <span class="doc__title">{document.title}</span>
                   {document.author ? <span class="doc__author">{document.author}</span> : null}
                   <span class="doc__meta">
-                    {formatSize(document.sizeBytes)} · {formatLastRead(document.lastReadAt)}
+                    {formatBytes(document.sizeBytes)} · {formatLastRead(document.lastReadAt)}
                     {document.annotationCount > 0
                       ? ` · ${document.annotationCount} ${document.annotationCount === 1 ? 'anotación' : 'anotaciones'}`
                       : ''}
@@ -134,7 +130,7 @@ export const ShelfPage: FC<{ documents: DocumentWithProgress[]; csrfToken: strin
                   <label class="btn btn--ghost btn--sm" title="Subir una portada">
                     <Icon name="plus" size={13} />
                     <span class="visually-hidden">Subir portada</span>
-                    <input type="file" class="visually-hidden" accept="image/jpeg,image/png,image/webp,image/avif" data-cover-file />
+                    <input type="file" class="visually-hidden" accept={IMAGE_ACCEPT} data-cover-file />
                   </label>
                   <button class="btn btn--ghost btn--sm" type="button" data-cover-url title="Portada desde una dirección">
                     <Icon name="external" size={13} />

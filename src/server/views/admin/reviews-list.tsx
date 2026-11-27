@@ -3,7 +3,7 @@ import type { Paginated, ReviewListItem } from '../../../db/repos/reviews';
 import type { Category } from '../../../db/schema';
 import { CONTENT_TYPES, CONTENT_TYPE_LABELS, REVIEW_SORTS, REVIEW_SORT_LABELS, formatScore } from '../../../types/domain';
 import { AdminPage, CsrfField } from './shared';
-import { Pagination, formatDateTime, EmptyState } from '../components/ui';
+import { Pagination, ReviewStatusBadge, formatDateTime, EmptyState } from '../components/ui';
 
 export interface AdminReviewsProps {
   results: Paginated<ReviewListItem>;
@@ -101,9 +101,7 @@ export const AdminReviewsPage: FC<AdminReviewsProps> = ({ results, categories, c
               <td>{review.year ?? '—'}</td>
               <td class="table__score">{formatScore(review.ratingHalf)}</td>
               <td>
-                <span class={`badge badge--${review.status === 'PUBLISHED' ? 'ok' : 'neutral'}`}>
-                  {review.status === 'PUBLISHED' ? 'Publicada' : 'Borrador'}
-                </span>
+                <ReviewStatusBadge status={review.status} />
               </td>
               <td>{review.commentCount}</td>
               <td>{formatDateTime(review.updatedAt)}</td>

@@ -79,6 +79,7 @@ export const WatchlistEditorPublicPage: FC<WatchlistEditorPageProps> = ({
       submitLabel={id ? 'Guardar cambios' : 'Añadir a la lista'}
       cancelHref="/pendientes"
       errors={errors}
+      desdeEnlace={!id}
     />
 
     {id ? (

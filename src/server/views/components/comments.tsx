@@ -3,7 +3,7 @@ import { raw } from 'hono/html';
 import type { CommentNode } from '../../../db/repos/comments';
 import { renderCommentBody } from '../../lib/sanitize';
 import { REPORT_REASONS, REPORT_REASON_LABELS } from '../../../types/domain';
-import { formatDateTime, TurnstileSlot } from './ui';
+import { formatDateTime, isoDate, TurnstileSlot } from './ui';
 
 export interface CommentsSectionProps {
   reviewId: string;
@@ -61,7 +61,7 @@ const CommentItem: FC<{ node: CommentNode; props: CommentsSectionProps }> = ({ n
       <article class={`comment__box${node.isDeleted ? ' comment__box--deleted' : ''}`}>
         <header class="comment__header">
           <span class="comment__author">{node.isDeleted ? '—' : node.authorAlias}</span>
-          <time class="comment__time" datetime={new Date(node.createdAt).toISOString()}>
+          <time class="comment__time" datetime={isoDate(node.createdAt)}>
             {formatDateTime(node.createdAt)}
           </time>
         </header>

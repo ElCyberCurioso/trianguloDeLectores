@@ -8,8 +8,10 @@ import {
   SERIAL_CONTENT_TYPES, WATCHLIST_STATUSES, WATCHLIST_STATUS_LABELS, isSerial,
 } from '../../../types/domain';
 import { yearRangeToInput } from '../../lib/year';
+import { columnasDePendiente } from '../../lib/pendientes';
 import { variantUrl } from '../../lib/images';
 import { CsrfField, Field } from './ui';
+import { CoverPanel } from './cover-panel';
 
 /**
  * Un pendiente a medio escribir.
@@ -55,25 +57,7 @@ export const EMPTY_WATCHLIST_DRAFT: WatchlistDraft = {
  * Traducirlo es lo que permite devolver la página con todo lo que se escribió.
  */
 export function borradorDe(input: WatchlistInput): WatchlistDraft {
-  return {
-    titleEs: input.titleEs,
-    titleOriginal: input.titleOriginal ?? null,
-    contentType: input.contentType,
-    categoryId: input.categoryId ?? null,
-    year: input.year ?? null,
-    yearEnd: input.yearEnd ?? null,
-    yearOngoing: input.yearOngoing ? 1 : 0,
-    seasons: input.seasons ?? null,
-    creator: input.creator ?? null,
-    note: input.note ?? null,
-    sourceUrl: input.sourceUrl && input.sourceUrl.length ? input.sourceUrl : null,
-    priority: input.priority,
-    status: input.status,
-    isPublic: input.isPublic ? 1 : 0,
-    coverKey: input.coverKey ?? null,
-    coverAlt: input.coverAlt ?? null,
-    sortOrder: input.sortOrder,
-  };
+  return columnasDePendiente(input);
 }
 
 export interface WatchlistFormProps {
@@ -86,6 +70,12 @@ export interface WatchlistFormProps {
   submitLabel: string;
   cancelHref: string;
   errors?: Record<string, string>;
+  /**
+   * Ofrecer «Rellenar desde un enlace». Sólo en el alta: al editar, la ficha ya
+   * está escrita y lo que se rellenara sería lo que alguien dejó vacío a
+   * propósito.
+   */
+  desdeEnlace?: boolean;
 }
 
 export const WatchlistForm: FC<WatchlistFormProps> = ({
@@ -97,6 +87,7 @@ export const WatchlistForm: FC<WatchlistFormProps> = ({
   submitLabel,
   cancelHref,
   errors = {},
+  desdeEnlace = false,
 }) => {
   const cover = variantUrl(env, item.coverKey, 'card');
 
@@ -118,6 +109,36 @@ export const WatchlistForm: FC<WatchlistFormProps> = ({
 
       <div class="editor__grid">
         <div class="editor__main">
+          {desdeEnlace ? (
+            /*
+              Nace tapado y lo destapa la isla: sin JavaScript, un campo que
+              no rellena nada sólo estorba. Su campo no lleva `name` —no se
+              envía con el pendiente— y su Intro se intercepta, igual que en
+              el buscador de fichas de las reseñas.
+            */
+            <div class="lookup" data-ficha-enlace data-js-only hidden>
+              <p class="lookup__label">Rellenar desde un enlace</p>
+              <div class="lookup__bar">
+                <input
+                  class="input"
+                  type="url"
+                  inputmode="url"
+                  data-ficha-enlace-input
+                  placeholder="https://www.filmaffinity.com/es/film… o https://www.imdb.com/title/tt…"
+                  maxlength={500}
+                  aria-label="Enlace de la ficha en IMDb o FilmAffinity"
+                />
+                <button class="btn btn--ghost" type="button" data-ficha-enlace-go>
+                  Rellenar
+                </button>
+              </div>
+              <p class="lookup__hint">
+                Pega la ficha de IMDb o de FilmAffinity. Se rellena lo que esté vacío y se trae la portada; no se
+                guarda nada hasta que pulses «{submitLabel}».
+              </p>
+            </div>
+          ) : null}
+
           <Field label="Título" name="titleEs" required error={errors.titleEs}>
             <input
               id="f-titleEs"
@@ -304,43 +325,7 @@ export const WatchlistForm: FC<WatchlistFormProps> = ({
             </div>
           </section>
 
-          <section class="panel">
-            <h2 class="panel__title">Portada</h2>
-            <div class="cover-uploader" data-cover-uploader>
-              <div class="cover-uploader__preview">
-                {cover ? (
-                  <img src={cover} alt="Portada actual" data-cover-preview width="200" height="300" />
-                ) : (
-                  <div class="cover-uploader__empty" data-cover-preview-empty>
-                    Sin portada
-                  </div>
-                )}
-              </div>
-              <input type="hidden" name="coverKey" value={item.coverKey ?? ''} data-cover-key />
-              <label class="btn btn--ghost btn--block">
-                <span>Subir imagen</span>
-                <input
-                  type="file"
-                  class="visually-hidden"
-                  accept="image/jpeg,image/png,image/webp,image/avif"
-                  data-cover-input
-                />
-              </label>
-              <button type="button" class="btn btn--link" data-cover-remove>
-                Quitar portada
-              </button>
-              <Field label="Texto alternativo" name="coverAlt">
-                <input
-                  id="f-coverAlt"
-                  class="input"
-                  type="text"
-                  name="coverAlt"
-                  value={item.coverAlt ?? ''}
-                  maxlength={200}
-                />
-              </Field>
-            </div>
-          </section>
+          <CoverPanel coverUrl={cover} coverKey={item.coverKey ?? null} coverAlt={item.coverAlt ?? null} />
         </aside>
       </div>
     </form>

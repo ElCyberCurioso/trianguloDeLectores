@@ -23,10 +23,27 @@ export const StarRating: FC<{ rating: number; size?: 'sm' | 'md' | 'lg'; showVal
   </span>
 );
 
-export const Badge: FC<PropsWithChildren<{ tone?: 'neutral' | 'accent' | 'warn' | 'alert' | 'ok' }>> = ({
+export type BadgeTone = 'neutral' | 'accent' | 'warn' | 'alert' | 'ok';
+
+/**
+ * Etiqueta de estado. Se escribía a mano en diez sitios —`<span class="badge
+ * badge--…">`— y el componente no lo usaba nadie. [label] es para cuando lo que
+ * se ve, un número suelto, no dice qué cuenta.
+ */
+export const Badge: FC<PropsWithChildren<{ tone?: BadgeTone; label?: string }>> = ({
   tone = 'neutral',
+  label,
   children,
-}) => <span class={`badge badge--${tone}`}>{children}</span>;
+}) => (
+  <span class={`badge badge--${tone}`} aria-label={label}>
+    {children}
+  </span>
+);
+
+/** Publicada o borrador. Lo enseñan igual el escritorio y la lista de reseñas. */
+export const ReviewStatusBadge: FC<{ status: string }> = ({ status }) => (
+  <Badge tone={status === 'PUBLISHED' ? 'ok' : 'neutral'}>{status === 'PUBLISHED' ? 'Publicada' : 'Borrador'}</Badge>
+);
 
 export const EmptyState: FC<{ title: string; hint?: string; icon?: IconName }> = ({
   title,
@@ -100,19 +117,17 @@ export const Pagination: FC<PaginationProps> = ({ page, totalPages, hrefFor }) =
   );
 };
 
-export const SkeletonGrid: FC<{ count?: number }> = ({ count = 6 }) => (
-  <div class="grid" aria-hidden="true">
-    {Array.from({ length: count }).map(() => (
-      <div class="card card--skeleton">
-        <div class="skeleton skeleton--cover" />
-        <div class="skeleton skeleton--line" />
-        <div class="skeleton skeleton--line skeleton--short" />
-      </div>
-    ))}
-  </div>
-);
 
 /** Fecha legible en español. Los timestamps son epoch ms en UTC. */
+/**
+ * Tamaño legible, con coma decimal: «640 kB», «12,4 MB». Lo usan la estantería
+ * de PDF y los dos listados de copias, que tenían cada uno su versión.
+ */
+export function formatBytes(bytes: number): string {
+  const kb = bytes / 1024;
+  return kb >= 1024 ? `${(kb / 1024).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(kb))} kB`;
+}
+
 export function formatDate(ts: number | null | undefined): string {
   if (!ts) return '';
   return new Intl.DateTimeFormat('es-ES', {

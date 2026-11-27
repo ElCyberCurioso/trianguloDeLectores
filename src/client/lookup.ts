@@ -11,7 +11,7 @@
  * nada hasta que se pulsa una candidata, y todos los campos siguen siendo
  * editables después.
  */
-type Toast = (message: string, kind?: 'ok' | 'error' | 'info', timeout?: number) => void;
+export type Toast = (message: string, kind?: 'ok' | 'error' | 'info', timeout?: number) => void;
 
 interface Candidata {
   title: string;
@@ -27,7 +27,7 @@ function csrfToken(form: HTMLFormElement | null): string {
   return input?.value ?? '';
 }
 
-async function pedir<T>(url: string, body: unknown, form: HTMLFormElement | null): Promise<T> {
+export async function pedir<T>(url: string, body: unknown, form: HTMLFormElement | null): Promise<T> {
   const response = await fetch(url, {
     method: 'POST',
     body: JSON.stringify(body),
@@ -48,6 +48,43 @@ async function pedir<T>(url: string, body: unknown, form: HTMLFormElement | null
   return payload.data;
 }
 
+/** Sólo se rellena lo que está vacío: lo escrito a mano manda. */
+export function rellenarSiVacio(form: HTMLFormElement, selector: string, valor: string | null): void {
+  const destino = form.querySelector<HTMLInputElement>(selector);
+  if (!destino || !valor) return;
+  if (destino.value.trim().length) return;
+  destino.value = valor;
+}
+
+/**
+ * Trae una portada de fuera y la deja puesta en el formulario.
+ *
+ * La baja el servidor y la guarda en R2: enlazar la de un tercero dejaría la
+ * ficha a merced de que la cambien o la borren. La vista previa se reutiliza si
+ * ya existe; si no, sustituye al hueco vacío, que es el mismo trato que da la
+ * subida a mano. Lo comparten el buscador de fichas y el alta por enlace.
+ */
+export async function traerPortadaAlFormulario(form: HTMLFormElement, url: string): Promise<void> {
+  const portada = await pedir<{ key: string; url: string | null }>('/admin/api/obras/portada', { url }, form);
+  const clave = form.querySelector<HTMLInputElement>('[data-cover-key]');
+  if (clave) clave.value = portada.key;
+
+  const previa = form.querySelector<HTMLImageElement>('[data-cover-preview]');
+  const vacio = form.querySelector<HTMLElement>('[data-cover-preview-empty]');
+  if (portada.url && previa) {
+    previa.src = portada.url;
+    previa.hidden = false;
+  } else if (portada.url && vacio) {
+    const img = document.createElement('img');
+    img.src = portada.url;
+    img.width = 200;
+    img.height = 300;
+    img.alt = 'Portada seleccionada';
+    img.dataset.coverPreview = '1';
+    vacio.replaceWith(img);
+  }
+}
+
 export function initLookup(toast: Toast): void {
   const caja = document.querySelector<HTMLElement>('[data-lookup]');
   if (!caja) return;
@@ -58,15 +95,7 @@ export function initLookup(toast: Toast): void {
   const form = caja.closest('form');
   if (!input || !boton || !resultados || !form) return;
 
-  const campo = <T extends HTMLElement>(selector: string) => form.querySelector<T>(selector);
-
-  /** Sólo se rellena lo que está vacío: lo escrito a mano manda. */
-  const rellenar = (selector: string, valor: string | null) => {
-    const destino = campo<HTMLInputElement>(selector);
-    if (!destino || !valor) return;
-    if (destino.value.trim().length) return;
-    destino.value = valor;
-  };
+  const rellenar = (selector: string, valor: string | null) => rellenarSiVacio(form, selector, valor);
 
   const elegir = async (candidata: Candidata) => {
     rellenar('#f-titleEs', candidata.title);
@@ -82,34 +111,9 @@ export function initLookup(toast: Toast): void {
       return;
     }
 
-    // La portada la baja el servidor y la guarda en R2: enlazar la de un
-    // tercero dejaría la reseña a merced de que la cambien o la borren.
     toast('Trayendo la portada…', 'info', 3000);
     try {
-      const portada = await pedir<{ key: string; url: string | null }>(
-        '/admin/api/obras/portada',
-        { url: candidata.coverUrl },
-        form,
-      );
-      const clave = campo<HTMLInputElement>('[data-cover-key]');
-      if (clave) clave.value = portada.key;
-
-      // La vista previa se reutiliza si ya existe; si no, sustituye al hueco
-      // vacío. Es el mismo trato que da la subida a mano.
-      const previa = campo<HTMLImageElement>('[data-cover-preview]');
-      const vacio = campo<HTMLElement>('[data-cover-preview-empty]');
-      if (portada.url && previa) {
-        previa.src = portada.url;
-        previa.hidden = false;
-      } else if (portada.url && vacio) {
-        const img = document.createElement('img');
-        img.src = portada.url;
-        img.width = 200;
-        img.height = 300;
-        img.alt = 'Portada seleccionada';
-        img.dataset.coverPreview = '1';
-        vacio.replaceWith(img);
-      }
+      await traerPortadaAlFormulario(form, candidata.coverUrl);
       toast('Ficha rellenada y portada guardada. Revísalo antes de publicar.', 'ok');
     } catch (error) {
       toast(error instanceof Error ? error.message : 'No se ha podido traer la portada.', 'error');

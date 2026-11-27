@@ -224,3 +224,69 @@ describe('traer la portada de la obra', () => {
     expect([401, 403]).toContain(response.status);
   });
 });
+
+/**
+ * El alta de un pendiente por el enlace de su ficha.
+ *
+ * Aquí se prueba la ruta por dentro de workerd —sesión, CSRF, límite— y que la
+ * única petición que sale es la de la dirección canónica que construye el
+ * servidor. El análisis de la ficha está en el test unitario.
+ */
+describe('rellenar un pendiente desde un enlace', () => {
+  const FICHA = `<h1 id="main-title"><span itemprop="name">Película de prueba</span><span class="movie-type"></span></h1>
+<dt>Año</dt><dd itemprop="datePublished">2001</dd>
+<img itemprop="image" src="https://pics.filmaffinity.com/prueba-1-mmed.jpg">`;
+
+  it('lee la ficha de FilmAffinity y devuelve los datos sin crear nada', async () => {
+    fetchMock
+      .get('https://www.filmaffinity.com')
+      .intercept({ path: '/es/film123456.html' })
+      .reply(200, FICHA, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+
+    const response = await postJson('/admin/api/obras/enlace', { url: 'https://m.filmaffinity.com/en/film123456.html' });
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { data: { ficha: Record<string, unknown> } };
+    expect(body.data.ficha).toMatchObject({
+      titulo: 'Película de prueba',
+      tipo: 'MOVIE',
+      periodo: '2001',
+      enlace: 'https://www.filmaffinity.com/es/film123456.html',
+      portadaUrl: 'https://pics.filmaffinity.com/prueba-1-large.jpg',
+    });
+
+    // Nada se ha dado de alta: no hay ningún pendiente con ese título.
+    const fila = await env.DB.prepare('SELECT COUNT(*) AS n FROM watchlist_items WHERE title_es = ?')
+      .bind('Película de prueba')
+      .first<{ n: number }>();
+    expect(fila?.n).toBe(0);
+  });
+
+  it('y luego su portada se trae como la de los catálogos', async () => {
+    fetchMock
+      .get('https://pics.filmaffinity.com')
+      .intercept({ path: '/prueba-1-large.jpg' })
+      .reply(200, WEBP_FALSO, { headers: { 'Content-Type': 'image/webp' } });
+
+    const response = await postJson('/admin/api/obras/portada', { url: 'https://pics.filmaffinity.com/prueba-1-large.jpg' });
+    expect(response.status).toBe(201);
+  });
+
+  it('un enlace de otro sitio no llega a pedirse', async () => {
+    const response = await postJson('/admin/api/obras/enlace', { url: 'https://ejemplo.test/film123.html' });
+    expect(response.status).toBe(400);
+    const body = (await response.json()) as { error: { code: string } };
+    expect(body.error.code).toBe('no_reconocido');
+  });
+
+  it('IMDb sin la clave de TMDB dice por qué', async () => {
+    const response = await postJson('/admin/api/obras/enlace', { url: 'https://www.imdb.com/title/tt0068646/' });
+    expect(response.status).toBe(400);
+    const body = (await response.json()) as { error: { code: string } };
+    expect(body.error.code).toBe('sin_clave');
+  });
+
+  it('sin sesión no se lee nada', async () => {
+    const response = await postJson('/admin/api/obras/enlace', { url: 'https://www.filmaffinity.com/es/film1.html' }, false);
+    expect([401, 403]).toContain(response.status);
+  });
+});

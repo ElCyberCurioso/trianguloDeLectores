@@ -24,6 +24,24 @@ beforeAll(async () => {
 });
 
 describe('login', () => {
+  it('un intento fallido conserva a dónde se quería ir', async () => {
+    // Con un correo que no existe, para no sumar fallos a la cuenta de verdad.
+    const response = await SELF.fetch(`${ORIGIN}/admin/login`, {
+      method: 'POST',
+      body: new URLSearchParams({ email: 'nadie@example.test', password: 'Cualquiera1', next: '/admin/resenas' }),
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Origin: ORIGIN,
+        'Sec-Fetch-Site': 'same-origin',
+        'CF-Connecting-IP': `203.0.113.${Math.floor(Math.random() * 250) + 1}`,
+      },
+      redirect: 'manual',
+    });
+    expect(response.status).toBe(401);
+    // Sin esto, el intento siguiente —el bueno— acababa en el escritorio.
+    expect(await response.text()).toContain('name="next" value="/admin/resenas"');
+  });
+
   it('acepta credenciales correctas y emite cookie segura', async () => {
     const response = await attemptLogin(ADMIN_EMAIL, ADMIN_PASSWORD);
     expect(response.status).toBe(303);

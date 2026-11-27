@@ -1,7 +1,7 @@
 import type { FC } from 'hono/jsx';
 import type { DashboardData } from '../../services/stats';
 import { AdminPage } from './shared';
-import { formatDateTime } from '../components/ui';
+import { Badge, ReviewStatusBadge, formatDateTime, isoDate } from '../components/ui';
 import { COMMENT_STATUS_LABELS, REPORT_REASON_LABELS } from '../../../types/domain';
 
 export const DashboardPage: FC<{ data: DashboardData }> = ({ data }) => (
@@ -72,9 +72,7 @@ export const DashboardPage: FC<{ data: DashboardData }> = ({ data }) => (
                     <a href={`/admin/resenas/${review.id}`}>{review.titleEs}</a>
                   </td>
                   <td>
-                    <span class={`badge badge--${review.status === 'PUBLISHED' ? 'ok' : 'neutral'}`}>
-                      {review.status === 'PUBLISHED' ? 'Publicada' : 'Borrador'}
-                    </span>
+                    <ReviewStatusBadge status={review.status} />
                   </td>
                   <td>{review.commentCount}</td>
                   <td>{formatDateTime(review.updatedAt)}</td>
@@ -94,8 +92,8 @@ export const DashboardPage: FC<{ data: DashboardData }> = ({ data }) => (
             {data.recentReports.map((report) => (
               <li class="report-feed__item">
                 <div class="report-feed__meta">
-                  <span class="badge badge--warn">{REPORT_REASON_LABELS[report.reason]}</span>
-                  <time datetime={new Date(report.createdAt).toISOString()}>
+                  <Badge tone="warn">{REPORT_REASON_LABELS[report.reason]}</Badge>
+                  <time datetime={isoDate(report.createdAt)}>
                     {formatDateTime(report.createdAt)}
                   </time>
                 </div>
