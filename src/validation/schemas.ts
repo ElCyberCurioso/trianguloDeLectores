@@ -514,6 +514,10 @@ export const libraryBookSchema = z.object({
   notes: optionalText(4000),
   coverKey: z.string().trim().max(120).optional().or(z.literal('')),
   coverUrl: z.string().trim().max(500).optional().or(z.literal('')),
+  /** A quién se ha prestado. Sólo cuenta con el estado «prestado». */
+  lentTo: optionalText(120),
+  /** El día del préstamo, como lo da un `input[type=date]`: «2026-11-27». */
+  lentAt: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal('')),
 });
 export type LibraryBookInput = z.infer<typeof libraryBookSchema>;
 

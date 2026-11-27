@@ -384,6 +384,17 @@ otra.
 - **El resaltado de la búsqueda marca fragmentos enteros de la capa de texto**,
   no letras: pdf.js parte el texto en trozos y lo buscado puede caer a caballo
   de dos, que entonces no se marcan aunque el resultado sí cuente.
+- **Un préstamo es a quién y desde cuándo, y sólo mientras dura** (`lent_to` y
+  `lent_at`, migración `0007`). La regla vive en `prestamoDe()`, el único camino
+  de la web y del teléfono: fuera del estado «prestado» se vacían las dos, para
+  que un libro devuelto no diga quién lo tuvo, y prestado sin fecha cuenta desde
+  hoy. La fecha llega como «AAAA-MM-DD» y se guarda a medianoche UTC.
+- **Las portadas que faltan se buscan en lote por el mismo camino que el alta
+  por ISBN** (`rellenarPortadas`: `lookupIsbn` e `importCover`), por tandas de
+  seis con cursor. Seis porque cada libro pide su edición, sus autores y su
+  portada, y el plan gratuito deja cincuenta peticiones por invocación; con
+  cursor porque un libro del que Open Library no tiene portada saldría el
+  primero en cada tanda. Una entrada de auditoría por tanda, no por libro.
 - **El backup diario cuelga del cron que ya había** (`0 4 * * *`). Vuelca los
   registros —no los ficheros— a `backups/library/<fecha>.json.gz` con
   `CompressionStream`, y conserva 30 días.
@@ -1246,8 +1257,10 @@ diciendo «pendiente» sobre algo que ya estaba en `HEAD`— y por eso se borró
   biblioteca privada en `books.triangulodelectores.site`. Staging
   (`staging.` y `books-staging.`) se dejó de usar el 27 de noviembre de 2026 y
   ya no recibe despliegues; su código se quedó en el de ese día.
-- Producción lleva las **seis** migraciones aplicadas
-  (`0006_periodos_y_episodios` incluida).
+- Producción lleva **seis** migraciones aplicadas, hasta
+  `0006_periodos_y_episodios`. **`0007_prestamos` está escrita y no aplicada**:
+  hay que aplicarla antes de desplegar el código que la usa, o el catálogo y la
+  edición de libros fallan al leer columnas que no existen.
 - **Lo desplegado y lo commiteado pueden no coincidir**: el despliegue lo hace
   el workflow de CI al empujar a `main`, así que la referencia de qué corre en
   producción es la versión que informa Cloudflare, no la última línea de este

@@ -51,6 +51,9 @@ export interface MappedBook {
   status: LibraryStatus;
   rating: number | null;
   notes: string | null;
+  /** El préstamo. La importación no lo trae; el formulario sí. */
+  lentTo?: string | null;
+  lentAt?: number | null;
 }
 
 /** Techo de `notes` en el esquema de validación. */

@@ -11,7 +11,7 @@ function libro(extra: Partial<LibraryRecord> = {}): LibraryRecord {
     isbn13: null, isbn10: null,
     title: 'Título', subtitle: null, authors: null, publisher: null,
     publishedYear: null, pageCount: null, language: null, coverKey: null,
-    location: null, status: 'OWNED', rating: null, notes: null, source: 'MANUAL',
+    location: null, status: 'OWNED', rating: null, notes: null, lentTo: null, lentAt: null, source: 'MANUAL',
     createdAt: 1, updatedAt: 1,
     ...extra,
   };

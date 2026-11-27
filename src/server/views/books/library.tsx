@@ -3,6 +3,7 @@ import { Icon } from '../components/icons';
 import type { LibraryCounters, LibraryRecord } from '../../../db/repos/library';
 import { bookCoverUrl } from '../../lib/books';
 import { IMAGE_ACCEPT } from '../../lib/images';
+import { formatDate } from '../components/ui';
 import { LIBRARY_SORT_LABELS, type LibrarySort } from '../../lib/library-sort';
 
 const STATUS_LABEL: Record<string, string> = {
@@ -129,7 +130,11 @@ export const LibraryPage: FC<{
                       .join(' · ')}
                   </span>
                   <span class="bookcard__tags">
-                    <span class="tag">{STATUS_LABEL[book.status] ?? book.status}</span>
+                    <span class="tag">
+                      {book.status === 'LENT' && book.lentTo
+                        ? `Prestado a ${book.lentTo}${book.lentAt ? ` desde ${formatDate(book.lentAt)}` : ''}`
+                        : STATUS_LABEL[book.status] ?? book.status}
+                    </span>
                     {rating ? <span class="tag tag--score">{rating}</span> : null}
                     {book.location ? <span class="tag">{book.location}</span> : null}
                   </span>
@@ -253,6 +258,22 @@ export const BookEditorPage: FC<{
           <div class="field">
             <label class="field__label" for="f-location">Dónde está</label>
             <input id="f-location" class="input" name="location" value={book?.location ?? ''} maxlength={120} placeholder="Estantería, balda…" />
+          </div>
+          {/* El préstamo. Sólo cuenta con el estado «prestado»: con otro, se
+              vacía al guardar, para que un libro devuelto no diga quién lo tuvo. */}
+          <div class="field">
+            <label class="field__label" for="f-lentTo">Prestado a</label>
+            <input id="f-lentTo" class="input" name="lentTo" value={book?.lentTo ?? ''} maxlength={120} placeholder="Sólo si está prestado" />
+          </div>
+          <div class="field">
+            <label class="field__label" for="f-lentAt">Desde</label>
+            <input
+              id="f-lentAt"
+              class="input"
+              type="date"
+              name="lentAt"
+              value={book?.lentAt ? new Date(book.lentAt).toISOString().slice(0, 10) : ''}
+            />
           </div>
           <div class="field">
             <label class="field__label" for="f-rating">Nota (0–10)</label>

@@ -547,6 +547,9 @@ export const libraryBooks = sqliteTable(
       .default('OWNED'),
     rating: integer('rating'),
     notes: text('notes'),
+    // Migración 0007: a quién está prestado y desde cuándo. Sólo mientras lo está.
+    lentTo: text('lent_to'),
+    lentAt: integer('lent_at'),
     source: text('source', { enum: ['MANUAL', 'OPENLIBRARY'] }).notNull().default('MANUAL'),
     addedBy: text('added_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: integer('created_at').notNull(),

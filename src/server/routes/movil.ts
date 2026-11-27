@@ -372,6 +372,8 @@ function toMobileBook(book: LibraryRecord) {
     status: book.status,
     rating: book.rating,
     notes: book.notes,
+    lentTo: book.lentTo,
+    lentAt: book.lentAt,
     source: book.source,
     createdAt: book.createdAt,
     updatedAt: book.updatedAt,

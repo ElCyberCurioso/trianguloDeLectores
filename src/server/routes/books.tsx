@@ -659,5 +659,7 @@ function formToBook(body: Record<string, string | File | (string | File)[]>) {
     notes: F.strOrEmpty(body, 'notes', 4000),
     coverKey: F.strOrEmpty(body, 'coverKey', 120),
     coverUrl: F.strOrEmpty(body, 'coverUrl', 500),
+    lentTo: F.strOrEmpty(body, 'lentTo', 120),
+    lentAt: F.strOrEmpty(body, 'lentAt', 10),
   };
 }

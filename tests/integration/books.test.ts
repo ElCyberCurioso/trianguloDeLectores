@@ -504,6 +504,47 @@ describe('biblioteca física', () => {
   });
 });
 
+describe('préstamos', () => {
+  async function guardar(path: string, fields: Record<string, string>): Promise<Response> {
+    return SELF.fetch(`${BOOKS_ORIGIN}${path}`, {
+      method: 'POST',
+      body: new URLSearchParams({ _csrf: books.csrf, ...fields }),
+      headers: booksHeaders(books, { 'Content-Type': 'application/x-www-form-urlencoded' }),
+      redirect: 'manual',
+    });
+  }
+  const fila = (titulo: string) =>
+    env.DB.prepare('SELECT id, lent_to, lent_at FROM library_books WHERE title = ?')
+      .bind(titulo)
+      .first<{ id: string; lent_to: string | null; lent_at: number | null }>();
+
+  it('guarda a quién y desde cuándo, lo enseña y lo olvida al devolverlo', async () => {
+    const titulo = `Prestado ${crypto.randomUUID().slice(0, 8)}`;
+    expect((await guardar('/biblioteca', { title: titulo, status: 'LENT', lentTo: 'Persona Ejemplo', lentAt: '2026-11-01' })).status).toBe(303);
+
+    const prestado = await fila(titulo);
+    expect(prestado?.lent_to).toBe('Persona Ejemplo');
+    expect(prestado?.lent_at).toBe(Date.UTC(2026, 10, 1));
+
+    const catalogo = await (await SELF.fetch(`${BOOKS_ORIGIN}/biblioteca`, { headers: { Cookie: books.cookie } })).text();
+    expect(catalogo).toContain('Prestado a Persona Ejemplo');
+
+    // Devuelto: el nombre y la fecha se van aunque el formulario los mande.
+    await guardar(`/biblioteca/${prestado!.id}`, { title: titulo, status: 'OWNED', lentTo: 'Persona Ejemplo', lentAt: '2026-11-01' });
+    const devuelto = await fila(titulo);
+    expect(devuelto?.lent_to).toBeNull();
+    expect(devuelto?.lent_at).toBeNull();
+  });
+
+  it('prestado sin fecha cuenta desde hoy', async () => {
+    const titulo = `Prestado hoy ${crypto.randomUUID().slice(0, 8)}`;
+    const antes = Date.now();
+    await guardar('/biblioteca', { title: titulo, status: 'LENT', lentTo: 'Otra Persona' });
+    const prestado = await fila(titulo);
+    expect(prestado?.lent_at).toBeGreaterThanOrEqual(antes);
+  });
+});
+
 describe('portadas que faltan, en lote', () => {
   it('busca por ISBN las que faltan, las guarda en R2 y no se queda dando vueltas', async () => {
     fetchMock.activate();

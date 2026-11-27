@@ -22,6 +22,10 @@ export interface LibraryRecord {
   status: LibraryStatus;
   rating: number | null;
   notes: string | null;
+  /** A quién está prestado. Nulo si no lo está. */
+  lentTo: string | null;
+  /** Desde cuándo, en milisegundos. Nulo si no está prestado. */
+  lentAt: number | null;
   source: LibrarySource;
   createdAt: number;
   updatedAt: number;

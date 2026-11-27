@@ -102,6 +102,8 @@ export class LibraryService {
       status: input.status,
       rating: input.rating,
       notes: input.notes,
+      lentTo: input.lentTo ?? null,
+      lentAt: input.lentAt ?? null,
       source: input.source,
       addedBy: actor.id,
     });
@@ -312,7 +314,22 @@ export function fichaDeLibro(datos: LibraryBookInput): MappedBook {
     status: datos.status as LibraryStatus,
     rating: datos.rating ?? null,
     notes: datos.notes ?? null,
+    ...prestamoDe(datos),
   };
+}
+
+/**
+ * A quién y desde cuándo, **sólo si está prestado**.
+ *
+ * Fuera de ese estado se vacían las dos cosas: un libro devuelto no tiene que
+ * seguir diciendo quién lo tuvo. Prestado y sin fecha, cuenta desde hoy, que
+ * es lo que suele pasar: se marca al dejarlo.
+ */
+function prestamoDe(datos: LibraryBookInput): { lentTo: string | null; lentAt: number | null } {
+  if (datos.status !== 'LENT') return { lentTo: null, lentAt: null };
+  const dia = datos.lentAt ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(datos.lentAt) : null;
+  const fecha = dia ? Date.UTC(Number(dia[1]), Number(dia[2]) - 1, Number(dia[3])) : NaN;
+  return { lentTo: datos.lentTo || null, lentAt: Number.isFinite(fecha) ? fecha : Date.now() };
 }
 
 /**
