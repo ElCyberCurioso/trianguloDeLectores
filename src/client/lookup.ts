@@ -120,12 +120,16 @@ export function initLookup(toast: Toast): void {
     }
   };
 
-  const pintar = (candidatas: Candidata[]) => {
+  const pintar = (candidatas: Candidata[], sinClave = false) => {
     resultados.replaceChildren();
     if (!candidatas.length) {
       const vacio = document.createElement('p');
       vacio.className = 'lookup__empty';
-      vacio.textContent = 'Nada con ese título. Escríbelo a mano y sigue.';
+      // Sin clave de TMDB no es que la obra no exista: es que no se ha
+      // preguntado a nadie. Decirlo es lo que evita buscar tres veces.
+      vacio.textContent = sinClave
+        ? 'Este entorno no tiene la clave de TMDB, así que en cine, series y anime no se puede buscar. Escríbelo a mano.'
+        : 'Nada con ese título. Escríbelo a mano y sigue.';
       resultados.appendChild(vacio);
       return;
     }
@@ -173,8 +177,8 @@ export function initLookup(toast: Toast): void {
 
     boton.disabled = true;
     try {
-      const data = await pedir<{ results: Candidata[] }>('/admin/api/obras', { q, type: tipo }, form);
-      pintar(data.results);
+      const data = await pedir<{ results: Candidata[]; sinClave?: boolean }>('/admin/api/obras', { q, type: tipo }, form);
+      pintar(data.results, data.sinClave === true);
     } catch (error) {
       toast(error instanceof Error ? error.message : 'No se ha podido buscar.', 'error');
     } finally {

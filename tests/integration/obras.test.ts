@@ -114,6 +114,16 @@ describe('buscar la ficha de una obra', () => {
   });
 });
 
+describe('buscar sin la clave de TMDB', () => {
+  it('lo dice, en vez de responder como si la obra no existiera', async () => {
+    const response = await postJson('/admin/api/obras', { q: 'una película', type: 'MOVIE' });
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { data: { results: unknown[]; sinClave?: boolean } };
+    expect(body.data.results).toEqual([]);
+    expect(body.data.sinClave).toBe(true);
+  });
+});
+
 describe('traer la portada de la obra', () => {
   it('la descarga el servidor y la guarda en R2', async () => {
     fetchMock

@@ -1,3 +1,5 @@
+import { initLectorExtras, rectFromPdf, type DocumentoPdf as LectorDocumento } from './lector-extras';
+
 /**
  * JavaScript de la biblioteca privada.
  *
@@ -211,11 +213,13 @@ interface PdfPageViewport {
   scale: number;
   /** Pasa un rectángulo del espacio del PDF al de la vista, giro incluido. */
   convertToViewportRectangle(rect: number[]): number[];
+  convertToViewportPoint(x: number, y: number): number[];
 }
 interface PdfPage {
   getViewport(options: { scale: number }): PdfPageViewport;
   render(options: { canvasContext: CanvasRenderingContext2D; viewport: PdfPageViewport }): { promise: Promise<void> };
   streamTextContent(options?: Record<string, unknown>): unknown;
+  getTextContent(): Promise<{ items: { str?: string; hasEOL?: boolean }[] }>;
   /** Las anotaciones que el PDF trae dentro. No son las nuestras. */
   getAnnotations(options?: { intent?: string }): Promise<RawPdfAnnotation[]>;
 }
@@ -232,6 +236,9 @@ interface RawPdfAnnotation {
   titleObj?: { str?: string } | null;
   title?: string | null;
   rect?: number[] | null;
+  /** En un enlace: a dónde lleva dentro del documento, o fuera. */
+  dest?: unknown;
+  url?: string | null;
 }
 
 /**
@@ -271,7 +278,13 @@ function annotationText(value: RawPdfAnnotation['contents']): string {
   if (value && typeof value === 'object' && typeof value.str === 'string') return value.str.trim();
   return '';
 }
-interface PdfDocument { numPages: number; getPage(page: number): Promise<PdfPage> }
+interface PdfDocument {
+  numPages: number;
+  getPage(page: number): Promise<PdfPage>;
+  getOutline(): Promise<{ title: string; dest: unknown; items?: unknown[] }[] | null>;
+  getDestination(name: string): Promise<unknown[] | null>;
+  getPageIndex(ref: unknown): Promise<number>;
+}
 interface PdfJsModule {
   GlobalWorkerOptions: { workerSrc: string };
   getDocument(options: Record<string, unknown>): { promise: Promise<PdfDocument> };
@@ -442,6 +455,17 @@ async function initReader(): Promise<void> {
 
   let annotations: Annotation[] = await api<Annotation[]>(`/api/documentos/${documentId}/anotaciones`).catch(() => []);
 
+  // Búsqueda, índice, papel, enlaces y exportar: lo que el lector del teléfono
+  // tenía y este no. Se le avisa al pintar cada página, en `renderPage`.
+  const extras = initLectorExtras({
+    root,
+    pane,
+    documento: document_ as unknown as LectorDocumento,
+    seccion: (numero) => sections.get(numero),
+    anotaciones: () => annotations,
+    toast,
+  });
+
   /** Las que traía el PDF escritas dentro. Se van llenando en segundo plano. */
   const embedded: EmbeddedNote[] = [];
   let readingEmbedded = true;
@@ -541,6 +565,8 @@ async function initReader(): Promise<void> {
       await layer.render();
       addEndOfContent(textContainer);
     }
+
+    await extras.alPintarPagina(number, section, page, viewport);
   }
 
   /**
@@ -663,29 +689,6 @@ async function initReader(): Promise<void> {
 
     readingEmbedded = false;
     paintAnnotations();
-  }
-
-  /**
-   * Del rectángulo del PDF al 0..1 de la página.
-   *
-   * `convertToViewportRectangle` es quien sabe de esto: aplica el giro de la
-   * página y el origen del recorte, que no siempre es el cero. Hacer la cuenta
-   * a mano deja las notas de un documento apaisado en el margen equivocado.
-   */
-  function rectFromPdf(rect: number[] | null | undefined, viewport: PdfPageViewport): EmbeddedNote['rect'] {
-    if (!rect || rect.length < 4 || !viewport.width || !viewport.height) return null;
-
-    const [x1, y1, x2, y2] = viewport.convertToViewportRectangle(rect);
-    if (![x1, y1, x2, y2].every((value) => Number.isFinite(value))) return null;
-
-    const clamp = (value: number) => Math.min(1, Math.max(0, value));
-    const x = clamp(Math.min(x1!, x2!) / viewport.width);
-    const y = clamp(Math.min(y1!, y2!) / viewport.height);
-    const w = clamp(Math.abs(x2! - x1!) / viewport.width);
-    const h = clamp(Math.abs(y2! - y1!) / viewport.height);
-    if (w <= 0 || h <= 0) return null;
-
-    return { x, y, w, h };
   }
 
   function renderNotesList(): void {

@@ -40,7 +40,7 @@ import { SettingsSchema, type AppSettings } from '../lib/settings';
 import { slugify, uniqueSlug } from '../lib/slug';
 import { parseYearRange } from '../lib/year';
 import { variantUrl } from '../lib/images';
-import { buscarObras, traerPortada } from '../lib/obras';
+import { buscarObras, faltaClave, traerPortada } from '../lib/obras';
 import { fichaDesdeEnlace, MENSAJE_SIN_FICHA } from '../lib/ficha-enlace';
 import { borradorDeResena, type ResenaCrudo } from '../lib/borrador-resena';
 import * as F from '../lib/form';
@@ -899,6 +899,7 @@ adminRoutes.post('/api/obras', rateLimit('publicApi'), async (c) => {
   const parsed = worksSearchSchema.safeParse(await c.req.json().catch(() => ({})));
   if (!parsed.success) throw badRequest('bad_query', 'Escribe al menos dos letras');
 
+  if (faltaClave(c.env, parsed.data.type)) return ok(c, { results: [], sinClave: true });
   const results = await buscarObras(c.env, parsed.data.q, parsed.data.type);
   return ok(c, { results });
 });

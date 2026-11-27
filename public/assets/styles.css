@@ -1749,6 +1749,52 @@ p { margin: 0 0 var(--space-3); }
   outline-offset: 0;
 }
 
+/* Búsqueda, papel, índice y enlaces del lector (lector-extras.ts). */
+.reader__search {
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--color-rule); flex-shrink: 0;
+}
+.reader__search[hidden] { display: none; }
+.reader__search-input { flex: 1; min-width: 0; }
+.reader__search-count { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Lo encontrado, en la capa de texto: tinta tenue y, el actual, el rojo. Los
+   fragmentos son transparentes, así que sólo se ve el fondo. */
+.pdfpage__text .hallado { background: color-mix(in srgb, var(--color-neutral-900) 18%, transparent); }
+.pdfpage__text .hallado--actual { background: color-mix(in srgb, var(--color-accent) 35%, transparent); outline: 2px solid var(--color-accent); }
+
+.reader__papel { display: grid; gap: var(--space-1); margin-block: var(--space-3); }
+.reader__outline { margin-block-end: var(--space-4); border-bottom: 1px solid var(--color-rule); padding-block-end: var(--space-3); }
+.reader__outline[hidden] { display: none; }
+.reader__outline > summary { cursor: pointer; }
+.outline { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
+.outline__item {
+  display: block; width: 100%; text-align: start; background: none; border: 0; cursor: pointer;
+  padding: 6px 0; font: inherit; font-size: 13px; color: var(--color-text);
+}
+.outline__item:hover { text-decoration: underline; }
+.outline__item--nivel-0 { font-weight: 700; }
+.outline__item--nivel-1 { padding-inline-start: 12px; }
+.outline__item--nivel-2 { padding-inline-start: 24px; }
+.outline__item--nivel-3 { padding-inline-start: 36px; }
+.outline__item--nivel-4 { padding-inline-start: 48px; }
+
+/*
+  El papel, como filtro sobre el lienzo y nada más: los subrayados van en su
+  capa y no pasan por él. De noche se invierte y se gira el tono para que las
+  fotos no salgan en negativo de color; los subrayados dejan de multiplicar,
+  que sobre un fondo oscuro los volvía negros.
+*/
+.reader--papel-sepia .pdfpage__canvas { filter: sepia(0.35) brightness(0.97); }
+.reader--papel-sepia .pdfpage { background: #f5ebd8; }
+.reader--papel-noche .pdfpage__canvas { filter: invert(0.88) hue-rotate(180deg); }
+.reader--papel-noche .pdfpage { background: #1d1d1d; }
+.reader--papel-noche .pdfmark { mix-blend-mode: normal; opacity: 0.4; }
+
+/* Enlaces del PDF: la capa no recibe toques, sólo los enlaces. */
+.pdfpage__links { position: absolute; inset: 0; pointer-events: none; }
+.pdflink { position: absolute; pointer-events: auto; }
+.pdflink:hover, .pdflink:focus-visible { outline: 2px solid color-mix(in srgb, var(--color-accent) 60%, transparent); }
+
 /* Barra flotante de selección. Existe desde el primer pintado: se muestra. */
 .reader__selection {
   position: fixed; z-index: 50; transform: translate(-50%, -100%);

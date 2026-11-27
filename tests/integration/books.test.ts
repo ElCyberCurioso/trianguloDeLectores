@@ -150,6 +150,28 @@ describe('documentos PDF', () => {
     expect((await response.arrayBuffer()).byteLength).toBe(10);
   });
 
+  /*
+   * El lector lleva los enganches de lo que añadió `lector-extras.ts`. Si se
+   * pierde uno, la búsqueda o el índice dejan de funcionar sin que nada falle
+   * en el servidor: este test es quien se entera.
+   */
+  it('el lector trae los enganches de búsqueda, índice, papel, vuelta y exportar', async () => {
+    const created = await uploadPdf('Con extras');
+    const { data } = (await created.json()) as { data: { id: string } };
+
+    const response = await SELF.fetch(`${BOOKS_ORIGIN}/documentos/${data.id}`, {
+      headers: { Cookie: books.cookie, Accept: 'text/html' },
+    });
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    for (const enganche of [
+      'data-toggle-search', 'data-search-bar', 'data-search-input', 'data-search-next', 'data-search-prev',
+      'data-papel', 'data-outline', 'data-outline-list', 'data-volver', 'data-export-notes',
+    ]) {
+      expect(html, enganche).toContain(enganche);
+    }
+  });
+
   it('el PDF no sale por la ruta pública de medios', async () => {
     const created = await uploadPdf('Privado');
     const { data } = (await created.json()) as { data: { id: string } };

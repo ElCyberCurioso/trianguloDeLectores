@@ -26,6 +26,18 @@ const PROVEEDOR: Partial<Record<ContentType, 'openlibrary' | 'tmdb-movie' | 'tmd
 /** Los tipos que tienen buscador. Lo consume la vista para tapar el bloque. */
 export const LOOKUP_CONTENT_TYPES = Object.keys(PROVEEDOR) as ContentType[];
 
+/**
+ * Si buscar este tipo de obra pide una clave que el entorno no tiene.
+ *
+ * TMDB la pide y Open Library no. Sin ella la búsqueda de cine y series
+ * devuelve vacío, y vacío se leía como «no existe esa obra»: el buscador
+ * mentía. Con esto se dice lo que de verdad pasa.
+ */
+export function faltaClave(env: Pick<Bindings, 'TMDB_API_KEY'>, type: ContentType): boolean {
+  const proveedor = PROVEEDOR[type];
+  return (proveedor === 'tmdb-movie' || proveedor === 'tmdb-tv') && !env.TMDB_API_KEY;
+}
+
 export async function buscarObras(
   env: Pick<Bindings, 'TMDB_API_KEY'>,
   query: string,

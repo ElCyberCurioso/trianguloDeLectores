@@ -364,6 +364,21 @@ otra.
   suficiente. Hay un `--diagnostico` que vuelca muestras de cada hipótesis para
   compararlas a ojo. No pongas las portadas por omisión ni añadas heurísticas
   que adivinen: una portada en el libro equivocado es peor que ninguna.
+- **Lo que el lector web añade al visor vive en `src/client/lector-extras.ts`**:
+  búsqueda, índice, papel, enlaces del PDF, vuelta y exportar. `books.ts` sólo lo
+  engancha y le avisa **al pintar cada página** (`alPintarPagina`), porque el
+  zoom rehace las páginas y con ellas los enlaces y los resaltados. Lo que no
+  toca el navegador va en `lector-puro.ts`, con tests: el programa de los tests
+  no lleva `lib.DOM` y no debe llevarlo.
+- **Las mismas reglas que en el teléfono**: la búsqueda no distingue tildes ni
+  mayúsculas y va al pulsar Intro; un enlace externo sólo si es web o correo y
+  con la dirección a la vista; seguir uno interno deja «Volver a la p. N»; las
+  notas salen en el mismo Markdown. El papel es una clase en el lector y un
+  filtro de la CSS sobre el lienzo, nunca un `style=`; de noche los subrayados
+  dejan de multiplicar, que sobre el fondo oscuro los volvía negros.
+- **El resaltado de la búsqueda marca fragmentos enteros de la capa de texto**,
+  no letras: pdf.js parte el texto en trozos y lo buscado puede caer a caballo
+  de dos, que entonces no se marcan aunque el resultado sí cuente.
 - **El backup diario cuelga del cron que ya había** (`0 4 * * *`). Vuelca los
   registros —no los ficheros— a `backups/library/<fecha>.json.gz` con
   `CompressionStream`, y conserva 30 días.
@@ -412,6 +427,9 @@ otra.
   nunca elige proveedor. Lo que no está en ese mapa —videojuego y «Otro»— no
   tiene buscador, y el bloque se tapa: ofrecerlo sería prometer una búsqueda que
   siempre vuelve vacía.
+- **Sin clave, el buscador lo dice** (`faltaClave`, respuesta con
+  `sinClave`): antes una búsqueda de cine sin clave contestaba «nada con ese
+  título», que era mentira.
 - **TMDB pide clave y Open Library no.** `TMDB_API_KEY` es un secreto opcional:
   sin ella el cliente ni pregunta y devuelve lista vacía, así que un entorno sin
   clave tiene menos ayuda, no un error. La clave va en la cabecera

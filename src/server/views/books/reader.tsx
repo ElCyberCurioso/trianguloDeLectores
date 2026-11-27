@@ -46,10 +46,38 @@ export const ReaderPage: FC<{
           <span class="reader__page-total" data-page-total>{document.pageCount ? `/ ${document.pageCount}` : ''}</span>
         </span>
 
-        <button class="icon-btn" type="button" data-toggle-notes aria-label="Notas y subrayados">
+        <button class="icon-btn" type="button" data-toggle-search aria-label="Buscar en el documento">
+          <Icon name="search" size={16} />
+        </button>
+        <button class="icon-btn" type="button" data-toggle-notes aria-label="Notas, índice y papel">
           <Icon name="note" size={16} />
         </button>
       </div>
+
+      {/* Después de seguir un enlace del documento: una nota al pie es ir y
+          volver. Nace oculto y lo destapa la isla. */}
+      <button class="btn btn--ghost btn--sm" type="button" data-volver hidden>
+        Volver a la p. <span data-volver-pagina></span>
+      </button>
+    </div>
+
+    {/* La búsqueda, en su fila y tapada hasta que se pide: en el móvil la barra
+        no tiene sitio para un campo más. Se busca al pulsar Intro. */}
+    <div class="reader__search" data-search-bar hidden>
+      <input
+        class="input reader__search-input"
+        type="search"
+        data-search-input
+        placeholder="Buscar en el documento"
+        aria-label="Buscar en el documento"
+        maxlength={120}
+      />
+      <span class="reader__search-count" data-search-count aria-live="polite"></span>
+      <button class="icon-btn" type="button" data-search-prev aria-label="Resultado anterior">↑</button>
+      <button class="icon-btn" type="button" data-search-next aria-label="Resultado siguiente">↓</button>
+      <button class="icon-btn" type="button" data-search-close aria-label="Cerrar la búsqueda">
+        <Icon name="close" size={14} />
+      </button>
     </div>
 
     {/* Barra flotante que aparece al seleccionar texto. Su hueco existe desde
@@ -78,10 +106,29 @@ export const ReaderPage: FC<{
           </h2>
           {/* En móvil el panel se abre encima de todo, incluido el botón de la
               barra que lo abrió: sin este, no habría forma de cerrarlo. */}
+          <button class="btn btn--ghost btn--sm" type="button" data-export-notes>
+            <Icon name="download" size={13} />
+            <span>Exportar</span>
+          </button>
           <button class="icon-btn reader__notes-close" type="button" data-close-notes aria-label="Cerrar notas">
             <Icon name="close" size={14} />
           </button>
         </div>
+
+        <label class="reader__papel">
+          <span class="field__label">Papel</span>
+          <select class="select" data-papel>
+            <option value="blanco">Blanco</option>
+            <option value="sepia">Sepia</option>
+            <option value="noche">De noche</option>
+          </select>
+        </label>
+
+        {/* El índice que trae el PDF, si trae. Lo rellena la isla. */}
+        <details class="reader__outline" data-outline hidden>
+          <summary class="panel__title">Índice</summary>
+          <ol class="outline" data-outline-list></ol>
+        </details>
         <p class="reader__notes-empty" data-notes-empty hidden={annotations.length > 0}>
           Selecciona texto en el documento para subrayarlo o añadir una nota.
         </p>
