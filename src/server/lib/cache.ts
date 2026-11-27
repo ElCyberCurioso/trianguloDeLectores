@@ -67,7 +67,13 @@ export function isCacheable(c: Context<AppEnv>): boolean {
 }
 
 export interface EdgeCacheOptions {
-  ns: CacheNamespace;
+  /**
+   * El sello o los sellos de los que depende la página. Con varios, la clave
+   * lleva la versión de todos: la portada enseña reseñas y lo que está en
+   * curso, y tiene que refrescarse cuando cambia cualquiera de las dos cosas
+   * sin obligar a vaciar la otra.
+   */
+  ns: CacheNamespace | readonly CacheNamespace[];
   /** TTL en el borde (s-maxage) */
   edgeTtl: number;
   /** TTL en el navegador (max-age) */
@@ -102,7 +108,8 @@ export async function edgeCached(
     return res;
   }
 
-  const version = await getCacheVersion(c.env, opts.ns);
+  const sellos = typeof opts.ns === 'string' ? [opts.ns] : opts.ns;
+  const version = (await Promise.all(sellos.map((ns) => getCacheVersion(c.env, ns)))).join('.');
   const url = new URL(c.req.url);
   // La clave normaliza el orden de los query params: evita envenenar/duplicar
   // caché con permutaciones equivalentes y con parámetros desconocidos.

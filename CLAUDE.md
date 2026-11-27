@@ -269,6 +269,11 @@ Reglas que no se rompen:
 - La clave de caché lleva dos sellos: el de contenido (KV, `cachever:*`) y el de
   **versión desplegada** (`version_metadata`). Publicar código nuevo deja atrás
   el HTML anterior sin purgar nada a mano.
+- **Una página que enseña dos cosas depende de los dos sellos** (`ns` admite una
+  lista). La portada lleva reseñas y «Ahora mismo», los pendientes en curso: con
+  sólo el sello de reseñas, terminar un pendiente lo dejaba en la portada hasta
+  que caducara. La clave lleva la versión de todos, así que no hace falta vaciar
+  uno para refrescar el otro. Hay test que lo pilla.
 - Nada con sesión entra en la caché compartida (`isCacheable`), y las respuestas
   cacheadas llevan `Vary: Cookie` para que el navegador tampoco reutilice una
   copia anónima después de iniciar sesión.

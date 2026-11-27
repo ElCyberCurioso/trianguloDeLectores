@@ -4,6 +4,8 @@ import type { Paginated, ReviewListItem } from '../../../db/repos/reviews';
 import type { CategoryWithCount, GenreWithCount } from '../../../db/repos/taxonomy';
 import type { ReviewQuery } from '../../../validation/schemas';
 import { ReviewCard, ReviewLead } from '../components/review-card';
+import { WatchlistCard } from '../components/watchlist-card';
+import type { WatchlistRow } from '../../../db/repos/watchlist';
 import { Filters, ActiveFilters, hayFiltros } from '../components/filters';
 import { EmptyState, Pagination } from '../components/ui';
 import { BrandStack } from '../components/brand';
@@ -32,6 +34,12 @@ export interface HomePageProps {
   query: ReviewQuery;
   tagline: string;
   seccion?: Seccion;
+  /**
+   * Lo que está en curso en la cola de pendientes. Sólo en la portada limpia,
+   * como la pieza de apertura: con un catálogo de pocas reseñas es lo que dice
+   * que el sitio se mueve, y con filtros no viene a cuento.
+   */
+  enCurso?: WatchlistRow[];
 }
 
 /** `/genero/drama` o `/categoria/cine`; la portada es `/`. */
@@ -56,7 +64,7 @@ function buildHref(query: ReviewQuery, page: number, seccion?: Seccion): string 
   return qs ? `${base}?${qs}` : base;
 }
 
-export const HomePage: FC<HomePageProps> = ({ env, results, categories, genres, query, tagline, seccion }) => {
+export const HomePage: FC<HomePageProps> = ({ env, results, categories, genres, query, tagline, seccion, enCurso = [] }) => {
   const filtrado = hayFiltros(query);
   const href = (q: ReviewQuery, page: number) => buildHref(q, page, seccion);
   // La pieza de apertura sólo tiene sentido en la portada limpia: con filtros o
@@ -128,6 +136,24 @@ export const HomePage: FC<HomePageProps> = ({ env, results, categories, genres, 
         ) : (
           <>
             {lead ? <ReviewLead review={lead} env={env} /> : null}
+
+            {lead && enCurso.length ? (
+              <section class="watchlist__section" aria-labelledby="ahora-mismo">
+                <div class="section-rule">
+                  <h2 class="section-rule__title" id="ahora-mismo">
+                    Ahora mismo
+                  </h2>
+                  <a class="section-rule__more" href="/pendientes">
+                    Toda la lista
+                  </a>
+                </div>
+                <div class="pending-grid">
+                  {enCurso.map((item, index) => (
+                    <WatchlistCard item={item} env={env} priority={index < 3} />
+                  ))}
+                </div>
+              </section>
+            ) : null}
 
             {resto.length ? (
               <>

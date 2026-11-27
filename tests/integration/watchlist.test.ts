@@ -775,3 +775,33 @@ describe('la misma obra no entra dos veces', () => {
     expect(await cuantos(T('hollow knight').toLowerCase())).toBe(0);
   });
 });
+
+/*
+ * La portada enseña lo que está en curso.
+ *
+ * Lo que importa: que sólo salga lo público —quien decide es `onlyPublic`, no
+ * la URL— y que mover un pendiente refresque la portada aunque esté en la
+ * caché, que es para lo que la portada depende ahora de los dos sellos.
+ */
+describe('la portada enseña lo que está en curso', () => {
+  it('lo público en curso sale, lo privado no, y moverlo refresca la portada', async () => {
+    await createReview(session, { status: 'PUBLISHED' });
+    const sufijo = crypto.randomUUID().slice(0, 8);
+    const visible = `Se ve en portada ${sufijo}`;
+    const oculto = `Privado en curso ${sufijo}`;
+    const id = await crearPendiente({ titleEs: visible });
+    await adminPost(`/admin/pendientes/${id}/accion`, { action: 'start' });
+    const privado = await crearPendiente({ titleEs: oculto, isPublic: '' });
+    await adminPost(`/admin/pendientes/${privado}/accion`, { action: 'start' });
+
+    const antes = await (await SELF.fetch(`${ORIGIN}/`)).text();
+    expect(antes).toContain('Ahora mismo');
+    expect(antes).toContain(visible);
+    expect(antes).not.toContain(oculto);
+
+    // Terminado deja de estar en curso, y la portada cacheada se entera.
+    await adminPost(`/admin/pendientes/${id}/accion`, { action: 'complete' });
+    const despues = await (await SELF.fetch(`${ORIGIN}/`)).text();
+    expect(despues).not.toContain(visible);
+  });
+});

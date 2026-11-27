@@ -37,7 +37,8 @@ import type { CommentsSectionProps } from '../views/components/comments';
 
 export const publicRoutes = new Hono<AppEnv>();
 
-const HOME_CACHE = { ns: CACHE_NS.reviews, edgeTtl: 300, browserTtl: 60, swr: 3600 } as const;
+// La portada enseña también lo que está en curso: depende de los dos sellos.
+const HOME_CACHE = { ns: [CACHE_NS.reviews, CACHE_NS.watchlist], edgeTtl: 300, browserTtl: 60, swr: 3600 } as const;
 const REVIEW_CACHE = { ns: CACHE_NS.reviews, edgeTtl: 600, browserTtl: 120, swr: 86400 } as const;
 
 // ------------------------------------------------------------------- home --
@@ -47,11 +48,14 @@ publicRoutes.get('/', async (c) => {
 
   return edgeCached(c, HOME_CACHE, async () => {
     const container = c.get('container');
-    const [results, categories, genres, settings] = await Promise.all([
+    const [results, categories, genres, settings, enCurso] = await Promise.all([
       container.reviews.listPublished(query),
       container.taxonomy.listCategoriesWithCounts(),
       container.taxonomy.listGenresWithCounts(),
       container.settings.all(),
+      // Lo que se está viendo o leyendo ahora, como en `/pendientes`: sólo lo
+      // público y sin reseña, que eso lo decide `onlyPublic` y no la URL.
+      container.watchlist.list({ status: 'IN_PROGRESS', onlyPublic: true, perPage: 6 }),
     ]);
 
     const description = settings['site.description'];
@@ -113,6 +117,7 @@ publicRoutes.get('/', async (c) => {
           genres={genres}
           query={query}
           tagline={settings['site.tagline']}
+          enCurso={enCurso.items}
         />
       </Layout>,
     );
