@@ -395,6 +395,13 @@ otra.
   portada, y el plan gratuito deja cincuenta peticiones por invocación; con
   cursor porque un libro del que Open Library no tiene portada saldría el
   primero en cada tanda. Una entrada de auditoría por tanda, no por libro.
+- **El catálogo se exporta en CSV** (`/biblioteca/catalogo.csv`, `catalogoEnCsv`
+  con tests): punto y coma y BOM, que es lo que Excel en castellano abre bien a
+  la primera, y apóstrofo delante de lo que empieza por `=`, `+`, `-` o `@`, que
+  una hoja de cálculo ejecutaría como fórmula. La ruta va antes de
+  `/biblioteca/:id`, o «catalogo.csv» se tomaría por el id de un libro. Las
+  etiquetas de estado viven en `LIBRARY_STATUS_LABELS`, que comparten la vista y
+  el CSV.
 - **El backup diario cuelga del cron que ya había** (`0 4 * * *`). Vuelca los
   registros —no los ficheros— a `backups/library/<fecha>.json.gz` con
   `CompressionStream`, y conserva 30 días.

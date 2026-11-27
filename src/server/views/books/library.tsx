@@ -4,15 +4,10 @@ import type { LibraryCounters, LibraryRecord } from '../../../db/repos/library';
 import { bookCoverUrl } from '../../lib/books';
 import { IMAGE_ACCEPT } from '../../lib/images';
 import { formatDate } from '../components/ui';
+import { LIBRARY_STATUS_LABELS } from '../../../types/domain';
 import { LIBRARY_SORT_LABELS, type LibrarySort } from '../../lib/library-sort';
 
-const STATUS_LABEL: Record<string, string> = {
-  OWNED: 'En casa',
-  READING: 'Leyendo',
-  READ: 'Leído',
-  LENT: 'Prestado',
-  WISHLIST: 'Lo quiero',
-};
+const STATUS_LABEL: Record<string, string> = LIBRARY_STATUS_LABELS;
 
 /** Singular o plural según la cifra. */
 function plural(n: number, singular: string, plural_: string): string {
@@ -59,6 +54,12 @@ export const LibraryPage: FC<{
       </a>
       {/* Sólo si hay algo que buscar: libros con ISBN y sin portada. Sin
           JavaScript no hace nada, así que nace tapado y lo destapa la isla. */}
+      {/* Todo el catálogo, sin filtros: una copia que se abre en una hoja de
+          cálculo, no la vista de ahora. */}
+      <a class="btn btn--ghost" href="/biblioteca/catalogo.csv" download>
+        <Icon name="download" size={14} />
+        <span>Exportar CSV</span>
+      </a>
       {counters.sinPortada > 0 ? (
         <button class="btn btn--ghost" type="button" data-fill-covers data-js-only hidden>
           <Icon name="download" size={14} />

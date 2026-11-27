@@ -18,7 +18,8 @@ import { runLibraryBackup, listBackups, isBackupKey } from '../services/backup';
 import { DevicesPage } from '../views/books/devices';
 import { bookCoverKeyFromPath, MAX_PDF_BYTES } from '../lib/books';
 import { mapMyLibraryBook } from '../lib/mylibrary';
-import { sortLibrary } from '../lib/library-sort';
+import { sortLibrary, LIBRARY_SORT_DEFAULT } from '../lib/library-sort';
+import { catalogoEnCsv } from '../lib/catalogo-csv';
 import {
   documentMetaSchema, documentPatchSchema, readingProgressSchema,
   annotationCreateSchema, annotationPatchSchema, isbnSchema,
@@ -380,6 +381,23 @@ booksRoutes.get('/biblioteca', async (c) => {
       csrfToken={c.get('csrfToken')}
     />,
   );
+});
+
+/**
+ * El catálogo entero en CSV. Va antes de `/biblioteca/:id` para que
+ * «catalogo.csv» no se tome por el id de un libro. Con sesión, como todo el
+ * subdominio, y sin caché compartida: es un volcado privado.
+ */
+booksRoutes.get('/biblioteca/catalogo.csv', async (c) => {
+  const libros = await c.get('container').library.exportAll();
+  const dia = new Date().toISOString().slice(0, 10);
+  return new Response(catalogoEnCsv(sortLibrary(libros, LIBRARY_SORT_DEFAULT)), {
+    headers: {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="biblioteca-${dia}.csv"`,
+      'Cache-Control': 'private, no-store',
+    },
+  });
 });
 
 booksRoutes.get('/biblioteca/nuevo', (c) =>

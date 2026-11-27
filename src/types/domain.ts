@@ -240,3 +240,15 @@ export const RECOMMENDATION_RESOLUTION_LABELS: Record<RecommendationResolution, 
 /** Lo que el panel puede hacer con una recomendación. */
 export const RECOMMENDATION_ACTIONS = ['to-review', 'to-watchlist', 'reject', 'reopen', 'delete'] as const;
 export type RecommendationAction = (typeof RECOMMENDATION_ACTIONS)[number];
+
+/**
+ * Cómo se llama cada estado de un libro en papel. Lo comparten la biblioteca
+ * y la exportación a CSV: una hoja de cálculo con «LENT» no la lee nadie.
+ */
+export const LIBRARY_STATUS_LABELS: Record<'OWNED' | 'READING' | 'READ' | 'LENT' | 'WISHLIST', string> = {
+  OWNED: 'En casa',
+  READING: 'Leyendo',
+  READ: 'Leído',
+  LENT: 'Prestado',
+  WISHLIST: 'Lo quiero',
+};

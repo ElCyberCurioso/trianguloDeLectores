@@ -545,6 +545,22 @@ describe('préstamos', () => {
   });
 });
 
+describe('exportar el catálogo', () => {
+  it('sirve el CSV con sesión, sin que lo capture la ruta de un libro', async () => {
+    const response = await SELF.fetch(`${BOOKS_ORIGIN}/biblioteca/catalogo.csv`, { headers: { Cookie: books.cookie } });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Type')).toContain('text/csv');
+    expect(response.headers.get('Content-Disposition')).toMatch(/^attachment; filename="biblioteca-\d{4}-\d{2}-\d{2}\.csv"$/);
+    expect(response.headers.get('Cache-Control')).toContain('no-store');
+    expect((await response.text()).slice(1).startsWith('Título;')).toBe(true);
+  });
+
+  it('sin sesión no sale', async () => {
+    const response = await SELF.fetch(`${BOOKS_ORIGIN}/biblioteca/catalogo.csv`, { redirect: 'manual' });
+    expect(response.status).not.toBe(200);
+  });
+});
+
 describe('portadas que faltan, en lote', () => {
   it('busca por ISBN las que faltan, las guarda en R2 y no se queda dando vueltas', async () => {
     fetchMock.activate();
