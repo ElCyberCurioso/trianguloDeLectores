@@ -1329,10 +1329,9 @@ diciendo «pendiente» sobre algo que ya estaba en `HEAD`— y por eso se borró
   Perderlo significa no poder publicar más actualizaciones de la aplicación:
   cópialo a un sitio seguro. El APK de staging lleva `applicationId` propio
   (`…lector.staging`), así que convive con el de producción en el mismo teléfono.
-- **Producción no tiene `TMDB_API_KEY`.** Sin ella no hay buscador de fichas de
-  cine, series ni anime en el editor de reseñas —devuelve vacío sin avisar— ni
-  alta de pendientes desde un enlace de IMDb. Se pone con
-  `npx wrangler secret put TMDB_API_KEY --env production`.
+- **Producción tiene `TMDB_API_KEY`** desde el 2 de diciembre de 2026. Si se
+  rota, se pone con `npx wrangler secret put TMDB_API_KEY --env production`
+  desde una terminal normal: con `!` llega vacía.
 - **Staging no lleva cron**: la cuenta está por encima del tope de cinco del
   plan Free y la API rechaza cualquier escritura en `/schedules`, incluso la
   lista vacía. Se quitó borrando el Worker y volviendo a desplegarlo, lo que se
