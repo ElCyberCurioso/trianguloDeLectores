@@ -2,13 +2,13 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../../types/env';
 import { rateLimit } from '../middleware/ratelimit';
 import { attemptLogin } from '../lib/login';
-import { badRequest, clientIp, forbidden, notFound, ok, unauthorized } from '../lib/http';
+import { AppError, badRequest, clientIp, forbidden, notFound, ok, unauthorized } from '../lib/http';
 import {
   requireDevice, currentDevice, deviceIdentity, issueDeviceToken,
   MAX_DEVICES_PER_USER,
 } from '../lib/device-auth';
 import { DocumentService } from '../services/documents';
-import { LibraryService, altaDeLibro, consultaDeBiblioteca, fichaDeLibro } from '../services/library';
+import { LibraryService, altaDeLibro, consultaDeBiblioteca, duplicadoSinIsbn, fichaDeLibro } from '../services/library';
 import { bookCoverUrl } from '../lib/books';
 import {
   deviceLoginSchema, syncPullSchema, syncPushSchema, pageCountSchema, idSchema,
@@ -452,10 +452,27 @@ mobileRoutes.post('/biblioteca', async (c) => {
   const parsed = libraryBookSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) throw badRequest('invalid_book', 'Revisa los campos: el título es obligatorio');
 
-  const id = await new LibraryService(c.get('container')).create(
-    altaDeLibro(parsed.data),
-    await actorDelDispositivo(c),
-  );
+  /*
+   * Sin ISBN, la misma regla que en la web: un libro que se parece a otro se
+   * avisa y no se rechaza. 409 con el código `possible_duplicate` y la ficha
+   * que ya está; el teléfono pregunta y, si es otra edición u otro ejemplar,
+   * repite con `?forzar=1`. Va en la query porque el esquema del libro es
+   * cerrado y esto no es un campo del libro.
+   */
+  const alta = altaDeLibro(parsed.data);
+  if (!alta.isbn13 && c.req.query('forzar') !== '1') {
+    const duplicado = duplicadoSinIsbn(await c.get('container').library.list(), alta.title, alta.authors);
+    if (duplicado) {
+      throw new AppError(
+        409,
+        'possible_duplicate',
+        `Ya tienes «${duplicado.title}»${duplicado.authors ? `, de ${duplicado.authors}` : ''}.`,
+        { id: duplicado.id, title: duplicado.title, authors: duplicado.authors },
+      );
+    }
+  }
+
+  const id = await new LibraryService(c.get('container')).create(alta, await actorDelDispositivo(c));
 
   const book = await c.get('container').library.get(id);
   return ok(c, { book: book ? toMobileBook(book) : null }, 201);

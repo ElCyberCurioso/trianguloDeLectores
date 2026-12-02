@@ -600,6 +600,64 @@ describe('duplicados sin ISBN', () => {
   });
 });
 
+describe('un formulario de libro rechazado vuelve con lo escrito', () => {
+  async function enviar(ruta: string, fields: Record<string, string>): Promise<Response> {
+    return SELF.fetch(`${BOOKS_ORIGIN}${ruta}`, {
+      method: 'POST',
+      body: new URLSearchParams({ _csrf: books.csrf, status: 'OWNED', ...fields }),
+      headers: booksHeaders(books, { 'Content-Type': 'application/x-www-form-urlencoded' }),
+      redirect: 'manual',
+    });
+  }
+
+  it('el alta sin título conserva el resto y dice qué falta', async () => {
+    const autor = `Autor ${crypto.randomUUID().slice(0, 8)}`;
+    const respuesta = await enviar('/biblioteca', {
+      title: '   ',
+      authors: autor,
+      location: 'Balda de arriba',
+      notes: 'Dedicado por la autora',
+    });
+    expect(respuesta.status).toBe(400);
+    const html = await respuesta.text();
+    expect(html).toContain('Título: es obligatorio');
+    expect(html).toContain(`value="${autor}"`);
+    expect(html).toContain('value="Balda de arriba"');
+    expect(html).toContain('Dedicado por la autora');
+    expect(html).toMatch(/name="title" aria-invalid="true"/);
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM library_books WHERE authors = ?').bind(autor).first<{ n: number }>();
+    expect(n!.n).toBe(0);
+  });
+
+  it('la edición con un año imposible vuelve al editor de esa ficha, no a una página de error', async () => {
+    const autor = `Autora ${crypto.randomUUID().slice(0, 8)}`;
+    const alta = await enviar('/biblioteca', { title: 'Libro que se edita', authors: autor });
+    expect(alta.status).toBe(303);
+    const id = alta.headers.get('Location')!.split('/').pop()!;
+
+    const respuesta = await enviar(`/biblioteca/${id}`, {
+      title: 'Título corregido',
+      authors: autor,
+      publishedYear: '3000',
+      location: 'Balda nueva',
+    });
+    expect(respuesta.status).toBe(400);
+    const html = await respuesta.text();
+    expect(html).toContain('Editar libro');
+    expect(html).toContain(`action="/biblioteca/${id}"`);
+    expect(html).toContain('Año: tiene que estar entre 1400 y 2200');
+    expect(html).toContain('value="Título corregido"');
+    expect(html).toContain('value="3000"');
+    expect(html).toContain('value="Balda nueva"');
+
+    // Y no se ha guardado nada a medias.
+    const fila = await env.DB.prepare('SELECT title, location FROM library_books WHERE id = ?')
+      .bind(id)
+      .first<{ title: string; location: string | null }>();
+    expect(fila).toEqual({ title: 'Libro que se edita', location: null });
+  });
+});
+
 describe('exportar el catálogo', () => {
   it('sirve el CSV con sesión, sin que lo capture la ruta de un libro', async () => {
     const response = await SELF.fetch(`${BOOKS_ORIGIN}/biblioteca/catalogo.csv`, { headers: { Cookie: books.cookie } });

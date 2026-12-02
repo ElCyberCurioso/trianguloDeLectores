@@ -550,6 +550,8 @@ p { margin: 0 0 var(--space-3); }
 .field__error { margin: 0; font-size: 12px; font-weight: 600; color: var(--color-accent-text); }
 .field__req { color: var(--color-accent-text); }
 .field--error .input, .field--error .select, .field--error .textarea { border-color: var(--color-accent); }
+/* Lo mismo cuando el campo lo marca el servidor al rechazar el formulario. */
+.input[aria-invalid="true"], .select[aria-invalid="true"], .textarea[aria-invalid="true"] { border-color: var(--color-accent); }
 
 /*
  * Lo que sólo aplica a algunos tipos de contenido: «Temporadas» y «Episodios»

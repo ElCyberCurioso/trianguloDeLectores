@@ -561,6 +561,30 @@ describe('biblioteca desde el móvil', () => {
     });
     expect(despues.status).toBe(404);
   });
+
+  it('avisa de un libro sin ISBN que ya está y deja guardarlo igualmente', async () => {
+    const autora = `Autora ${crypto.randomUUID().slice(0, 8)}`;
+    const alta = (forzar = false) =>
+      SELF.fetch(`${BOOKS_ORIGIN}/api/movil/biblioteca${forzar ? '?forzar=1' : ''}`, {
+        method: 'POST',
+        headers: movil(),
+        body: JSON.stringify({ title: 'Amélie', authors: autora, status: 'OWNED' }),
+      });
+
+    expect((await alta()).status).toBe(201);
+
+    // Mismo título y autora: el teléfono recibe el código y la ficha que ya está.
+    const aviso = await alta();
+    expect(aviso.status).toBe(409);
+    const cuerpo = (await aviso.json()) as { error: { code: string; message: string; details: { id: string; title: string } } };
+    expect(cuerpo.error.code).toBe('possible_duplicate');
+    expect(cuerpo.error.message).toContain('Ya tienes «Amélie»');
+    expect(cuerpo.error.details.title).toBe('Amélie');
+
+    expect((await alta(true)).status).toBe(201);
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM library_books WHERE authors = ?').bind(autora).first<{ n: number }>();
+    expect(n!.n).toBe(2);
+  });
 });
 
 describe('revocación', () => {

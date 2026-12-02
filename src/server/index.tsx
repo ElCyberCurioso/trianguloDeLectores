@@ -103,7 +103,9 @@ booksApp.onError((err, c) => {
       apiError(
         isApp ? err.code : 'internal_error',
         isApp ? err.message : 'Se ha producido un error inesperado.',
-        undefined,
+        // Como en el sitio principal: los detalles los pone nuestro código —la
+        // ficha que ya existe, cuánto esperar—, y el teléfono los necesita.
+        isApp ? err.details : undefined,
         requestId,
       ),
       status as 400,

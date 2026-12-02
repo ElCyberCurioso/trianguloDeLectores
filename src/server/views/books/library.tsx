@@ -164,8 +164,11 @@ export const BookEditorPage: FC<{
   valores?: LibraryRecord | null;
   /** Un libro sin ISBN con el mismo título —y autor, si se escribió— que ya está. */
   duplicado?: { id: string; title: string; authors: string | null } | null;
-}> = ({ book, csrfToken, scanOnLoad = false, error = null, valores = null, duplicado = null }) => {
+  /** Los campos que no han pasado la validación: se marcan para el lector de pantalla y a la vista. */
+  errores?: Record<string, string>;
+}> = ({ book, csrfToken, scanOnLoad = false, error = null, valores = null, duplicado = null, errores = {} }) => {
   const campos = valores ?? book;
+  const mal = (campo: string) => (errores[campo] ? 'true' : undefined);
   const cover = bookCoverUrl(campos?.coverKey);
   return (
     <div class="editor" data-book-editor data-scan-on-load={scanOnLoad ? '1' : ''}>
@@ -238,11 +241,11 @@ export const BookEditorPage: FC<{
         <div class="editor__row">
           <div class="field">
             <label class="field__label" for="f-title">Título</label>
-            <input id="f-title" class="input" name="title" value={campos?.title ?? ''} required maxlength={300} data-field-title />
+            <input id="f-title" class="input" name="title" aria-invalid={mal('title')} value={campos?.title ?? ''} required maxlength={300} data-field-title />
           </div>
           <div class="field">
             <label class="field__label" for="f-isbn13">ISBN-13</label>
-            <input id="f-isbn13" class="input" name="isbn13" value={campos?.isbn13 ?? ''} maxlength={20} data-field-isbn13 />
+            <input id="f-isbn13" class="input" name="isbn13" aria-invalid={mal('isbn13')} value={campos?.isbn13 ?? ''} maxlength={20} data-field-isbn13 />
           </div>
         </div>
 
@@ -260,11 +263,11 @@ export const BookEditorPage: FC<{
         <div class="editor__row editor__row--3">
           <div class="field">
             <label class="field__label" for="f-year">Año</label>
-            <input id="f-year" class="input" type="number" name="publishedYear" value={campos?.publishedYear ?? ''} min={1400} max={2200} data-field-year />
+            <input id="f-year" class="input" type="number" name="publishedYear" aria-invalid={mal('publishedYear')} value={campos?.publishedYear ?? ''} min={1400} max={2200} data-field-year />
           </div>
           <div class="field">
             <label class="field__label" for="f-pages">Páginas</label>
-            <input id="f-pages" class="input" type="number" name="pageCount" value={campos?.pageCount ?? ''} min={1} max={50000} data-field-pages />
+            <input id="f-pages" class="input" type="number" name="pageCount" aria-invalid={mal('pageCount')} value={campos?.pageCount ?? ''} min={1} max={50000} data-field-pages />
           </div>
           <div class="field">
             <label class="field__label" for="f-language">Idioma</label>
@@ -297,13 +300,13 @@ export const BookEditorPage: FC<{
               id="f-lentAt"
               class="input"
               type="date"
-              name="lentAt"
+              name="lentAt" aria-invalid={mal('lentAt')}
               value={campos?.lentAt ? new Date(campos.lentAt).toISOString().slice(0, 10) : ''}
             />
           </div>
           <div class="field">
             <label class="field__label" for="f-rating">Nota (0–10)</label>
-            <input id="f-rating" class="input" type="number" name="rating" value={campos?.rating ?? ''} min={0} max={10} />
+            <input id="f-rating" class="input" type="number" name="rating" aria-invalid={mal('rating')} value={campos?.rating ?? ''} min={0} max={10} />
           </div>
         </div>
 

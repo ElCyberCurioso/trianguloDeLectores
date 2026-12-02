@@ -173,12 +173,23 @@ class BibliotecaViewModel(private val contenedor: Contenedor) : ViewModel() {
             }
         }
 
-    fun guardar(id: String?, libro: LibroEnvioDto, alTerminar: (Boolean) -> Unit) {
+    /**
+     * Guarda la ficha. Un alta sin ISBN que se parece a otra no es un fallo:
+     * llega por [alPosibleDuplicado] con el «ya tienes…» del servidor, para
+     * preguntar y, si es otra edición u otro ejemplar, repetir con [forzar].
+     */
+    fun guardar(
+        id: String?,
+        libro: LibroEnvioDto,
+        forzar: Boolean = false,
+        alPosibleDuplicado: (String) -> Unit = {},
+        alTerminar: (Boolean) -> Unit,
+    ) {
         viewModelScope.launch {
             val resultado = withContext(Dispatchers.IO) {
                 runCatching {
                     if (id == null) {
-                        contenedor.api.crearLibro(libro)
+                        contenedor.api.crearLibro(libro, forzar)
                     } else {
                         contenedor.api.actualizarLibro(id, libro)
                     }
@@ -193,7 +204,11 @@ class BibliotecaViewModel(private val contenedor: Contenedor) : ViewModel() {
                     alTerminar(true)
                 }
                 .onFailure { fallo ->
-                    _estado.update { it.copy(aviso = mensaje(fallo)) }
+                    if (fallo is FalloApi.Servidor && fallo.codigoApi == "possible_duplicate") {
+                        alPosibleDuplicado(fallo.message ?: "Ya tienes un libro con ese título.")
+                    } else {
+                        _estado.update { it.copy(aviso = mensaje(fallo)) }
+                    }
                     alTerminar(false)
                 }
         }

@@ -24,9 +24,10 @@ import type { LibraryRecord } from '../../db/repos/library';
 import {
   documentMetaSchema, documentPatchSchema, readingProgressSchema,
   annotationCreateSchema, annotationPatchSchema, isbnSchema,
-  libraryBookSchema, idSchema, coverUrlSchema, myLibraryBookSchema,
+  libraryBookSchema, idSchema, coverUrlSchema, myLibraryBookSchema, fieldErrors,
 } from '../../validation/schemas';
 import * as F from '../lib/form';
+import { avisoDeCampos, borradorDeLibro, leerFormularioLibro } from '../lib/borrador-libro';
 
 /**
  * Subdominio privado `books.`.
@@ -137,8 +138,9 @@ function shell(
   c: Context<AppEnv>,
   title: string,
   node: unknown,
-  opts: { wide?: boolean; scripts?: string[]; bodyClass?: string } = {},
+  opts: { wide?: boolean; scripts?: string[]; bodyClass?: string; status?: 400 } = {},
 ) {
+  if (opts.status) c.status(opts.status);
   return c.html(
     <BooksLayout
       nonce={c.get('nonce')}
@@ -451,9 +453,23 @@ booksRoutes.post('/api/portadas', rateLimit('upload', { identity: (c) => c.get('
 
 booksRoutes.post('/biblioteca', async (c) => {
   const body = await c.req.parseBody({ all: true });
-  const parsed = libraryBookSchema.safeParse(formToBook(body));
+  const crudo = leerFormularioLibro(body);
+  const parsed = libraryBookSchema.safeParse(crudo);
   if (!parsed.success) {
-    return shell(c, 'Añadir libro', <BookEditorPage book={null} csrfToken={c.get('csrfToken')} error="Revisa los campos marcados: el título es obligatorio." />);
+    // Vuelve con lo escrito y diciendo qué falla, no vacío.
+    const errores = fieldErrors(parsed.error);
+    return shell(
+      c,
+      'Añadir libro',
+      <BookEditorPage
+        book={null}
+        valores={borradorDeLibro(crudo, null)}
+        errores={errores}
+        error={avisoDeCampos(errores)}
+        csrfToken={c.get('csrfToken')}
+      />,
+      { status: 400 },
+    );
   }
 
   const alta = altaDeLibro(parsed.data);
@@ -546,8 +562,27 @@ booksRoutes.post('/biblioteca/:id', async (c) => {
   if (!id.success) throw notFound('El libro no existe');
 
   const body = await c.req.parseBody({ all: true });
-  const parsed = libraryBookSchema.safeParse(formToBook(body));
-  if (!parsed.success) throw badRequest('invalid_input', 'Revisa los datos del libro');
+  const crudo = leerFormularioLibro(body);
+  const parsed = libraryBookSchema.safeParse(crudo);
+  if (!parsed.success) {
+    // Era una página de error: los cambios a medio guardar se perdían todos
+    // por un campo. Vuelve el editor de esta ficha con lo escrito.
+    const guardado = await c.get('container').library.get(id.data);
+    if (!guardado) throw notFound('El libro no existe');
+    const errores = fieldErrors(parsed.error);
+    return shell(
+      c,
+      guardado.title,
+      <BookEditorPage
+        book={guardado}
+        valores={borradorDeLibro(crudo, guardado)}
+        errores={errores}
+        error={avisoDeCampos(errores)}
+        csrfToken={c.get('csrfToken')}
+      />,
+      { status: 400 },
+    );
+  }
 
   await new LibraryService(c.get('container')).update(
     id.data,
@@ -687,25 +722,3 @@ booksRoutes.get('/robots.txt', (c) =>
   }),
 );
 
-/** Los campos del formulario, tal cual llegan, listos para Zod. */
-function formToBook(body: Record<string, string | File | (string | File)[]>) {
-  return {
-    isbn13: F.strOrEmpty(body, 'isbn13', 20),
-    isbn10: F.strOrEmpty(body, 'isbn10', 20),
-    title: F.strOrEmpty(body, 'title', 300),
-    subtitle: F.strOrEmpty(body, 'subtitle', 300),
-    authors: F.strOrEmpty(body, 'authors', 300),
-    publisher: F.strOrEmpty(body, 'publisher', 200),
-    publishedYear: F.str(body, 'publishedYear', 10) || undefined,
-    pageCount: F.str(body, 'pageCount', 10) || undefined,
-    language: F.strOrEmpty(body, 'language', 20),
-    location: F.strOrEmpty(body, 'location', 120),
-    status: F.strOrEmpty(body, 'status', 20) || 'OWNED',
-    rating: F.str(body, 'rating', 4) || undefined,
-    notes: F.strOrEmpty(body, 'notes', 4000),
-    coverKey: F.strOrEmpty(body, 'coverKey', 120),
-    coverUrl: F.strOrEmpty(body, 'coverUrl', 500),
-    lentTo: F.strOrEmpty(body, 'lentTo', 120),
-    lentAt: F.strOrEmpty(body, 'lentAt', 10),
-  };
-}

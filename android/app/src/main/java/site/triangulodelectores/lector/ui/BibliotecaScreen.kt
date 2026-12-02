@@ -28,6 +28,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -306,6 +308,42 @@ private fun EditorLibro(modelo: BibliotecaViewModel, libro: LibroDto?, alCerrar:
     var guardando by remember { mutableStateOf(false) }
     var escaneando by remember { mutableStateOf(false) }
 
+    /*
+     * Un alta sin ISBN que se parece a algo que ya está: el «ya tienes…» del
+     * servidor y la ficha tal como se envió, para repetirla si se confirma.
+     * Sin ISBN no hay forma de saber si es el mismo libro, otra edición u otro
+     * ejemplar, así que se pregunta en vez de rechazar.
+     */
+    var posibleDuplicado by remember { mutableStateOf<Pair<String, LibroEnvioDto>?>(null) }
+
+    fun enviar(envio: LibroEnvioDto, forzar: Boolean = false) {
+        guardando = true
+        modelo.guardar(
+            libro?.id,
+            envio,
+            forzar = forzar,
+            alPosibleDuplicado = { aviso -> posibleDuplicado = aviso to envio },
+        ) { bien ->
+            guardando = false
+            if (bien) alCerrar()
+        }
+    }
+
+    posibleDuplicado?.let { (aviso, envio) ->
+        AlertDialog(
+            onDismissRequest = { posibleDuplicado = null },
+            title = { Text("¿Es el mismo libro?", style = MaterialTheme.typography.titleMedium) },
+            text = { Text("$aviso Si es otra edición u otro ejemplar, guárdalo igualmente.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    posibleDuplicado = null
+                    enviar(envio, forzar = true)
+                }) { Text("Guardarlo igualmente") }
+            },
+            dismissButton = { TextButton(onClick = { posibleDuplicado = null }) { Text("Revisar") } },
+        )
+    }
+
     /**
      * Trae la ficha de un ISBN.
      *
@@ -443,9 +481,7 @@ private fun EditorLibro(modelo: BibliotecaViewModel, libro: LibroDto?, alCerrar:
                 BotonPrimario(
                     if (guardando) "Guardando…" else "Guardar",
                     {
-                        guardando = true
-                        modelo.guardar(
-                            libro?.id,
+                        enviar(
                             LibroEnvioDto(
                                 title = titulo.trim(),
                                 isbn13 = isbn.trim(),
@@ -461,10 +497,7 @@ private fun EditorLibro(modelo: BibliotecaViewModel, libro: LibroDto?, alCerrar:
                                 notes = notas.trim(),
                                 coverUrl = portadaUrl,
                             ),
-                        ) { bien ->
-                            guardando = false
-                            if (bien) alCerrar()
-                        }
+                        )
                     },
                     Modifier.fillMaxWidth(),
                     activo = !guardando && titulo.isNotBlank(),

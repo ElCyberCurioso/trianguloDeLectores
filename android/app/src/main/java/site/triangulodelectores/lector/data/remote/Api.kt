@@ -213,9 +213,14 @@ class Api(private val credenciales: Credenciales) {
         return ejecutar(peticion) { json.decodeFromJsonElement(RespuestaIsbnDto.serializer(), it) }
     }
 
-    fun crearLibro(libro: LibroEnvioDto): LibroDto? {
+    /**
+     * Alta de un libro. Sin ISBN, el servidor responde 409 `possible_duplicate`
+     * si ya hay uno con el mismo título y autor; [forzar] lo guarda igualmente,
+     * después de preguntar.
+     */
+    fun crearLibro(libro: LibroEnvioDto, forzar: Boolean = false): LibroDto? {
         val cuerpo = json.encodeToString(LibroEnvioDto.serializer(), libro)
-        val peticion = autenticada("$base/api/movil/biblioteca")
+        val peticion = autenticada("$base/api/movil/biblioteca" + if (forzar) "?forzar=1" else "")
             .post(cuerpo.toRequestBody(JSON_MEDIA))
             .build()
         return ejecutar(peticion) { json.decodeFromJsonElement(LibroEnvolturaDto.serializer(), it) }.book

@@ -404,8 +404,16 @@ otra.
   (`duplicadoSinIsbn`): mismo título y, si se escribió, mismo autor, comparados
   con `slugify()`. Con ISBN el índice único decide y responde 409; sin él puede
   ser otra edición u otro ejemplar, así que el alta vuelve con lo escrito, un
-  enlace al que ya está y «Guardarlo igualmente» (`forzar=1`). Sólo en la web:
-  el alta del teléfono todavía no lo mira.
+  enlace al que ya está y «Guardarlo igualmente» (`forzar=1`). El teléfono
+  igual: 409 con el código `possible_duplicate` y la ficha en `details`, la
+  aplicación pregunta y repite con `?forzar=1` —en la query, porque el esquema
+  del libro es cerrado—. Para eso el manejador de errores de `books.` devuelve
+  ahora los `details` de un `AppError`, como ya hacía el del sitio.
+- **Un formulario de libro rechazado vuelve con lo escrito**, en el alta y en
+  la edición (`borradorDeLibro`, con tests), con un 400 y diciendo qué campo
+  falla en castellano (`avisoDeCampos`), no con el mensaje de Zod. La edición
+  acababa en una página de error y perdía todos los cambios. La portada sólo
+  vuelve si es una clave nuestra: va a un campo oculto y de ahí a una URL.
 - **El catálogo se exporta en CSV** (`/biblioteca/catalogo.csv`, `catalogoEnCsv`
   con tests): punto y coma y BOM, que es lo que Excel en castellano abre bien a
   la primera, y apóstrofo delante de lo que empieza por `=`, `+`, `-` o `@`, que
