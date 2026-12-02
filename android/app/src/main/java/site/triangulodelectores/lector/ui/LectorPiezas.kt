@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -199,31 +200,88 @@ fun BarraLector(
 const val ANCHO_BARRA_EN_UNA_FILA_DP = 600
 
 /**
- * El aviso del modo subrayado, en una línea y con los colores al lado.
+ * La barra del modo subrayado: deshacer, rehacer y los colores arriba; debajo,
+ * qué hacer con lo seleccionado.
  *
- * Eran tres renglones de explicación y una fila de colores debajo, fijos encima
- * del documento mientras se subraya: lo que se quería marcar quedaba más abajo
- * de lo que se veía. Lo de las páginas escaneadas no hace falta decirlo —el
- * arrastre marca la zona solo, y se ve—.
+ * Eran tres renglones de explicación y una fila de colores, fijos encima del
+ * documento mientras se subraya: lo que se quería marcar quedaba más abajo de
+ * lo que se veía. Ahora son dos filas de altura fija. La segunda cambia de
+ * contenido —la indicación o «Aceptar · Nota · Descartar»— pero no de alto, así
+ * que seleccionar algo no empuja el documento.
+ *
+ * Deshacer y rehacer van como flechas y no como palabras porque con los cuatro
+ * colores no cabrían en un teléfono en vertical; el lector de pantalla las
+ * nombra igual.
  */
 @Composable
-fun AvisoSubrayado(color: ColorAnotacion, alElegirColor: (ColorAnotacion) -> Unit) {
+fun AvisoSubrayado(
+    color: ColorAnotacion,
+    alElegirColor: (ColorAnotacion) -> Unit,
+    haySeleccion: Boolean,
+    puedeDeshacer: Boolean,
+    puedeRehacer: Boolean,
+    alAceptar: () -> Unit,
+    alAnotar: () -> Unit,
+    alDescartar: () -> Unit,
+    alDeshacer: () -> Unit,
+    alRehacer: () -> Unit,
+) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         ReglaGruesa(color = MaterialTheme.colorScheme.primary)
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(vertical = 6.dp),
+                .padding(top = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                "Arrastra sobre el texto o toca una palabra.",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f).padding(end = 8.dp),
-            )
+            ControlFlecha("↶", "Deshacer", puedeDeshacer, alDeshacer)
+            ControlFlecha("↷", "Rehacer", puedeRehacer, alRehacer)
+            Spacer(Modifier.weight(1f))
             SelectorColor(activo = color, alElegir = alElegirColor)
         }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 44.dp)
+                .padding(bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (haySeleccion) {
+                // «Aceptar» en rojo: es lo que guarda, y el acento significa algo.
+                ControlTexto("Aceptar", alAceptar, activo = true)
+                ControlTexto("Nota", alAnotar)
+                ControlTexto("Descartar", alDescartar)
+            } else {
+                Text(
+                    "Arrastra sobre el texto o toca una palabra. Luego ajusta los extremos.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** Deshacer o rehacer: una flecha de 44 dp, apagada cuando no hay nada que hacer. */
+@Composable
+private fun ControlFlecha(flecha: String, nombre: String, activo: Boolean, alPulsar: () -> Unit) {
+    Box(
+        Modifier
+            .size(44.dp)
+            .clickable(enabled = activo, onClick = alPulsar)
+            .semantics { contentDescription = nombre },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            flecha,
+            style = MaterialTheme.typography.titleLarge,
+            color = if (activo) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+            },
+            modifier = Modifier.padding(start = 6.dp),
+        )
     }
 }
 
@@ -535,17 +593,29 @@ private fun FilaAnotacion(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            val cuerpo = anotacion.texto ?: anotacion.cita
-            if (!cuerpo.isNullOrBlank()) {
-                Text(cuerpo, style = MaterialTheme.typography.bodyMedium, maxLines = 4)
+            // Un subrayado con nota enseña las dos cosas: lo que pone la página
+            // y lo que se escribió sobre ello.
+            val cita = anotacion.cita?.takeIf { it.isNotBlank() }
+            val nota = anotacion.texto?.takeIf { it.isNotBlank() }
+            if (cita != null) {
+                Text(cita, style = MaterialTheme.typography.bodyMedium, maxLines = 4)
+            }
+            if (nota != null) {
+                Text(
+                    nota,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (cita != null) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
+                    maxLines = 4,
+                    modifier = if (cita != null) Modifier.padding(top = 4.dp) else Modifier,
+                )
             }
         }
         Column {
-            // Sólo las notas: un subrayado no tiene texto propio que corregir,
-            // lo que dice es lo que pone en la página.
-            if (anotacion.tipo == TipoAnotacion.NOTE) {
+            // La nota de una nota, o la de un subrayado. La cita no: lo que
+            // dice es lo que pone en la página.
+            run {
                 Text(
-                    "Editar",
+                    if (anotacion.tipo == TipoAnotacion.HIGHLIGHT && anotacion.texto.isNullOrBlank()) "Añadir nota" else "Editar",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier

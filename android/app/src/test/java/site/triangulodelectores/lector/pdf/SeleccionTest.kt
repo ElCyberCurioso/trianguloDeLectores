@@ -72,4 +72,64 @@ class SeleccionTest {
         val seleccion = seleccionarTexto(pagina, 0.11f, 0.21f, 0.30f, 0.25f)!!
         assertTrue(seleccion.rects.all { it.x >= 0f && it.y >= 0f && it.x + it.w <= 1f && it.y + it.h <= 1f })
     }
+
+    @Test
+    fun `el dedo en el hueco entre renglones va al renglon mas cercano`() {
+        // Pasado el final de «mesa» y casi tocando su renglón. Por distancia al
+        // centro ganaba «duerme», del renglón de arriba: su centro queda más a
+        // la derecha y compensaba la diferencia de altura.
+        val i = palabraEn(pagina, 0.36f, 0.235f)!!
+        assertEquals("mesa", pagina[i].texto)
+    }
+
+    @Test
+    fun `con renglones que se tocan gana el de centro mas cercano`() {
+        val apretada = listOf(
+            Palabra("arriba", 0.10f, 0.20f, 0.10f, 0.05f),
+            Palabra("abajo", 0.10f, 0.24f, 0.10f, 0.05f),
+        )
+        // 0,245 cae dentro de las dos cajas, pero más cerca del centro de la de abajo.
+        assertEquals(1, palabraEn(apretada, 0.15f, 0.248f))
+        assertEquals(0, palabraEn(apretada, 0.15f, 0.241f))
+    }
+
+    @Test
+    fun `mover un extremo conserva el otro`() {
+        val inicial = seleccionEntrePalabras(pagina, 1, 2)!!
+        assertEquals("gato duerme", inicial.cita)
+        // Se arrastra el final hasta «mesa»; el principio sigue en «gato».
+        val ampliada = seleccionEntrePalabras(pagina, inicial.desde, 5)!!
+        assertEquals("gato duerme sobre la mesa", ampliada.cita)
+        assertEquals(1, ampliada.desde)
+        assertEquals(5, ampliada.hasta)
+        // Y el principio pasado el final da la vuelta sin perder nada.
+        val alReves = seleccionEntrePalabras(pagina, ampliada.hasta, 0)!!
+        assertEquals("El gato duerme sobre la mesa", alReves.cita)
+    }
+
+    @Test
+    fun `un toque fuera del texto no coge ninguna palabra`() {
+        assertNull(palabraBajo(pagina, 0.80f, 0.80f, 0.01f))
+        assertEquals(1, palabraBajo(pagina, 0.20f, 0.21f, 0.01f))
+    }
+
+    @Test
+    fun `los renglones de una seleccion no se pisan`() {
+        val rects = sinSolapes(
+            listOf(
+                site.triangulodelectores.lector.data.local.Rect(0.1f, 0.20f, 0.5f, 0.05f),
+                site.triangulodelectores.lector.data.local.Rect(0.1f, 0.24f, 0.5f, 0.05f),
+            ),
+        )
+        assertEquals(rects[0].y + rects[0].h, rects[1].y, 0.0001f)
+        assertEquals(0.245f, rects[1].y, 0.0001f)
+        assertEquals(0.29f, rects[1].y + rects[1].h, 0.0001f)
+    }
+
+    @Test
+    fun `en dos columnas el salto a la otra no recorta nada`() {
+        val r1 = site.triangulodelectores.lector.data.local.Rect(0.1f, 0.80f, 0.3f, 0.05f)
+        val r2 = site.triangulodelectores.lector.data.local.Rect(0.6f, 0.10f, 0.3f, 0.05f)
+        assertEquals(listOf(r1, r2), sinSolapes(listOf(r1, r2)))
+    }
 }

@@ -9,7 +9,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,8 +48,17 @@ import site.triangulodelectores.lector.pdf.Coincidencia
 import site.triangulodelectores.lector.pdf.DocumentoPdf
 import site.triangulodelectores.lector.pdf.NotaIncrustada
 import site.triangulodelectores.lector.pdf.Palabra
-import site.triangulodelectores.lector.pdf.SeleccionTexto
-import site.triangulodelectores.lector.pdf.seleccionarTexto
+import site.triangulodelectores.lector.pdf.SeleccionPendiente
+import site.triangulodelectores.lector.pdf.palabraBajo
+import site.triangulodelectores.lector.pdf.palabraEn
+import site.triangulodelectores.lector.pdf.pendiente
+import site.triangulodelectores.lector.pdf.seleccionEntrePalabras
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.runtime.State
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.foundation.Image
 
@@ -127,8 +135,10 @@ internal fun PaginasDelDocumento(
     modoSubrayado: Boolean,
     colorActivo: ColorAnotacion,
     palabrasDe: suspend (Int) -> List<Palabra>,
-    alSubrayar: (Int, Rect) -> Unit,
-    alSubrayarTexto: (Int, List<Rect>, String) -> Unit,
+    /** Lo seleccionado y aún sin guardar, en la página que sea. */
+    seleccion: SeleccionPendiente?,
+    /** Propone una selección nueva o, con nulo, quita la que hubiera. */
+    alSeleccionar: (SeleccionPendiente?) -> Unit,
     /** Índice de la página y punto tocado, en sus coordenadas sin ampliar. */
     alDobleToque: (Int, Offset) -> Unit,
     /** Un toque simple fuera del modo subrayado: índice y punto en 0..1 de la página. */
@@ -145,6 +155,13 @@ internal fun PaginasDelDocumento(
     val anotacionesPorPagina = remember(anotaciones) { anotaciones.groupBy { it.pagina } }
     val notasPorPagina = remember(notasIncrustadas) { notasIncrustadas.groupBy { it.pagina } }
     val resultadosPorPagina = remember(resultados) { resultados.groupBy { it.pagina } }
+
+    /*
+     * El zoom, como estado y no como número: los tiradores lo leen al
+     * dibujarse y al tocarlos para medir siempre lo mismo en pantalla. Pasado
+     * como número, cada paso del pellizco recompondría todas las páginas.
+     */
+    val zoomVivo = rememberUpdatedState(zoom)
 
     val anchoDp = with(densidad) { anchoLista.toDp() }
     val altoDp = with(densidad) { altoLista.toDp() }
@@ -206,8 +223,9 @@ internal fun PaginasDelDocumento(
                 modoSubrayado = modoSubrayado,
                 colorActivo = colorActivo,
                 palabrasDe = palabrasDe,
-                alSubrayar = { rect -> alSubrayar(indice + 1, rect) },
-                alSubrayarTexto = { rects, cita -> alSubrayarTexto(indice + 1, rects, cita) },
+                seleccion = seleccion?.takeIf { it.pagina == indice + 1 },
+                alSeleccionar = alSeleccionar,
+                zoom = zoomVivo,
                 alDobleToque = { punto -> alDobleToque(indice, punto) },
                 alTocar = { x, y -> alTocarPagina(indice, x, y) },
             )
@@ -232,8 +250,10 @@ private fun PaginaPdf(
     modoSubrayado: Boolean,
     colorActivo: ColorAnotacion,
     palabrasDe: suspend (Int) -> List<Palabra>,
-    alSubrayar: (Rect) -> Unit,
-    alSubrayarTexto: (List<Rect>, String) -> Unit,
+    /** La selección pendiente, sólo si es de esta página. */
+    seleccion: SeleccionPendiente?,
+    alSeleccionar: (SeleccionPendiente?) -> Unit,
+    zoom: State<Float>,
     alDobleToque: (Offset) -> Unit,
     alTocar: (Float, Float) -> Unit = { _, _ -> },
 ) {
@@ -254,8 +274,14 @@ private fun PaginaPdf(
      */
     var bitmap by remember(indice) { mutableStateOf<ImageBitmap?>(null) }
 
-    /** El recuadro a mano. Sólo se usa donde no hay texto que seleccionar. */
-    var arrastre by remember { mutableStateOf<Pair<Offset, Offset>?>(null) }
+    /**
+     * Lo que se está seleccionando **mientras el dedo arrastra**. Se queda
+     * aquí y no en el modelo hasta soltar: subir cada movimiento al modelo
+     * recompondría la pantalla entera sesenta veces por segundo.
+     */
+    var enCurso by remember(indice) { mutableStateOf<SeleccionPendiente?>(null) }
+    val pendiente by rememberUpdatedState(seleccion)
+    val seleccionar by rememberUpdatedState(alSeleccionar)
 
     /*
      * Las palabras de esta página, con su sitio.
@@ -267,7 +293,6 @@ private fun PaginaPdf(
      */
     var palabras by remember(indice) { mutableStateOf<List<Palabra>>(emptyList()) }
     var textoBuscado by remember(indice) { mutableStateOf(false) }
-    var seleccion by remember(indice) { mutableStateOf<SeleccionTexto?>(null) }
 
     LaunchedEffect(indice, modoSubrayado) {
         if (!modoSubrayado || textoBuscado) return@LaunchedEffect
@@ -320,101 +345,95 @@ private fun PaginaPdf(
             .aspectRatio(1f / proporcion)
             .background(fondoDe(papel))
             /*
-             * Subrayar.
+             * Seleccionar para subrayar.
              *
-             * Dos gestos con la misma forma y dos significados distintos según
-             * lo que haya debajo. Con texto, el arrastre va **de una palabra a
-             * otra** y se queda con todo lo que hay entre las dos en orden de
-             * lectura, como al arrastrar sobre cualquier texto; sin texto, que
-             * es lo que pasa en un escaneado, sigue dibujando el recuadro de
-             * siempre. La decisión no es del usuario ni de un interruptor: la
-             * toma la página, que es la que sabe si lleva letras.
+             * Con texto, el arrastre va **de una palabra a otra** y se queda
+             * con todo lo que hay entre las dos en orden de lectura, como al
+             * arrastrar sobre cualquier texto; sin texto, que es lo que pasa en
+             * un escaneado, dibuja un recuadro. La decisión la toma la página,
+             * que es la que sabe si lleva letras.
+             *
+             * Nada se guarda al soltar: queda una selección pendiente, y si el
+             * dedo empieza sobre uno de sus tiradores, ese extremo se mueve y
+             * el otro se queda donde estaba. El punto de partida es el del
+             * primer contacto, no el de cuando el gesto se reconoce como
+             * arrastre, que llega unos píxeles más allá y a veces ya es la
+             * palabra de al lado.
              */
             .pointerInput(modoSubrayado, indice, palabras) {
                 if (!modoSubrayado) return@pointerInput
 
-                fun seleccionEntre(inicio: Offset, fin: Offset): SeleccionTexto? {
+                awaitEachGesture {
+                    val abajo = awaitFirstDown(requireUnconsumed = false)
                     val ancho = size.width.toFloat()
                     val alto = size.height.toFloat()
-                    if (ancho <= 0f || alto <= 0f) return null
-                    return seleccionarTexto(
-                        palabras,
-                        inicio.x / ancho,
-                        inicio.y / alto,
-                        fin.x / ancho,
-                        fin.y / alto,
-                    )
-                }
+                    if (ancho <= 0f || alto <= 0f) return@awaitEachGesture
 
-                detectDragGestures(
-                    onDragStart = { inicio ->
-                        arrastre = inicio to inicio
-                        seleccion = seleccionEntre(inicio, inicio)
-                    },
-                    onDrag = { cambio, _ ->
-                        cambio.consume()
-                        val actualizado = arrastre?.copy(second = cambio.position) ?: return@detectDragGestures
-                        arrastre = actualizado
-                        seleccion = seleccionEntre(actualizado.first, actualizado.second)
-                    },
-                    onDragEnd = {
-                        val marcado = seleccion
-                        val recuadro = arrastre
-                        if (marcado != null) {
-                            alSubrayarTexto(marcado.rects, marcado.cita)
-                        } else if (recuadro != null) {
-                            val (inicio, fin) = recuadro
-                            val ancho = size.width.toFloat()
-                            val alto = size.height.toFloat()
-                            if (ancho > 0 && alto > 0) {
-                                // Coordenadas normalizadas 0..1 respecto a la
-                                // página, no píxeles: así el subrayado cae en su
-                                // sitio con cualquier zoom, en cualquier pantalla
-                                // y también en el lector web.
-                                val x = minOf(inicio.x, fin.x) / ancho
-                                val y = minOf(inicio.y, fin.y) / alto
-                                val w = kotlin.math.abs(fin.x - inicio.x) / ancho
-                                val h = kotlin.math.abs(fin.y - inicio.y) / alto
-                                alSubrayar(
-                                    Rect(
-                                        x.coerceIn(0f, 1f),
-                                        y.coerceIn(0f, 1f),
-                                        w.coerceIn(0f, 1f),
-                                        h.coerceIn(0f, 1f),
-                                    ),
-                                )
-                            }
+                    /*
+                     * ¿Un tirador? Entonces el ancla es el otro extremo, y lo
+                     * que manda es el punto del texto al que apunta el tirador,
+                     * no el dedo, que está debajo tapándolo. Se arrastra con
+                     * esa corrección para no saltar de renglón al cogerlo.
+                     */
+                    val actual = pendiente
+                    val radio = RADIO_AGARRE.toPx() / zoom.value.coerceAtLeast(0.1f)
+                    var ancla: Int? = null
+                    var correccion = Offset.Zero
+                    if (actual != null && actual.esTexto && palabras.isNotEmpty()) {
+                        val inicio = asaInicio(actual, ancho, alto)
+                        val fin = asaFin(actual, ancho, alto)
+                        val alInicio = (abajo.position - inicio.agarre).getDistance()
+                        val alFin = (abajo.position - fin.agarre).getDistance()
+                        if (minOf(alInicio, alFin) <= radio) {
+                            val esInicio = alInicio < alFin
+                            ancla = if (esInicio) actual.hasta else actual.desde
+                            correccion = (if (esInicio) inicio.texto else fin.texto) - abajo.position
                         }
-                        arrastre = null
-                        seleccion = null
-                    },
-                    onDragCancel = {
-                        arrastre = null
-                        seleccion = null
-                    },
-                )
+                    }
+
+                    val primero = awaitTouchSlopOrCancellation(abajo.id) { cambio, _ -> cambio.consume() }
+                        ?: return@awaitEachGesture
+
+                    fun calcular(dedo: Offset): SeleccionPendiente? {
+                        if (palabras.isEmpty()) return recuadro(indice + 1, abajo.position, dedo, ancho, alto)
+                        val punto = dedo + correccion
+                        val movil = palabraEn(palabras, punto.x / ancho, punto.y / alto) ?: return null
+                        val fija = ancla
+                            ?: palabraEn(palabras, abajo.position.x / ancho, abajo.position.y / alto)
+                            ?: return null
+                        return seleccionEntrePalabras(palabras, fija, movil)?.pendiente(indice + 1)
+                    }
+
+                    enCurso = calcular(primero.position) ?: enCurso
+                    val terminado = drag(primero.id) { cambio ->
+                        cambio.consume()
+                        calcular(cambio.position)?.let { enCurso = it }
+                    }
+                    val hecha = enCurso
+                    enCurso = null
+                    if (terminado && hecha != null) seleccionar(hecha)
+                }
             }
             .pointerInput(indice, modoSubrayado, palabras) {
                 detectTapGestures(
                     onDoubleTap = { punto -> alDobleToque(punto) },
-                    // Un toque marca **una palabra**. Es el gesto que falta
-                    // cuando lo que se quiere subrayar es un nombre o una cifra:
-                    // arrastrar sobre cinco letras con el dedo es puntería.
-                    onTap = if (modoSubrayado && palabras.isNotEmpty()) {
+                    // Un toque sobre una palabra la selecciona: es el gesto que
+                    // falta cuando lo que se quiere subrayar es un nombre o una
+                    // cifra. Fuera del texto, quita lo seleccionado. Ninguno de
+                    // los dos guarda nada.
+                    onTap = if (modoSubrayado) {
                         { punto ->
                             val ancho = size.width.toFloat()
                             val alto = size.height.toFloat()
                             if (ancho > 0f && alto > 0f) {
-                                seleccionarTexto(
-                                    palabras,
-                                    punto.x / ancho,
-                                    punto.y / alto,
-                                    punto.x / ancho,
-                                    punto.y / alto,
-                                )?.let { alSubrayarTexto(it.rects, it.cita) }
+                                val margen = MARGEN_TOQUE.toPx() / zoom.value.coerceAtLeast(0.1f) / ancho
+                                val tocada = palabraBajo(palabras, punto.x / ancho, punto.y / alto, margen)
+                                seleccionar(
+                                    tocada?.let { seleccionEntrePalabras(palabras, it, it)?.pendiente(indice + 1) },
+                                )
                             }
                         }
-                    } else if (!modoSubrayado) {
+                    } else {
                         // Fuera del modo subrayado, un toque es para seguir un
                         // enlace. Quien decide si lo había es el modelo.
                         { punto ->
@@ -422,8 +441,6 @@ private fun PaginaPdf(
                             val alto = size.height.toFloat()
                             if (ancho > 0f && alto > 0f) tocar(punto.x / ancho, punto.y / alto)
                         }
-                    } else {
-                        null
                     },
                 )
             },
@@ -473,12 +490,25 @@ private fun PaginaPdf(
                 }
             }
 
+            /*
+             * Los subrayados van **por detrás** del texto, como un rotulador.
+             *
+             * Pintados encima con transparencia, el color velaba las letras y
+             * las dejaba desvaídas. Multiplicando, el blanco del papel toma el
+             * color y lo negro sigue negro: la tinta no cambia. En el papel de
+             * noche, que es claro sobre oscuro, se hace al revés —trama—: el
+             * fondo toma el color y las letras claras siguen claras. Multiplicar
+             * ahí las ennegrecería, que es lo que ya pasó en el lector web.
+             */
+            val mezcla = if (papel == Papel.NOCHE) BlendMode.Screen else BlendMode.Multiply
+            val alfa = if (papel == Papel.NOCHE) ALFA_SUBRAYADO_NOCHE else ALFA_SUBRAYADO
             anotaciones.filter { it.tipo == TipoAnotacion.HIGHLIGHT }.forEach { anotacion ->
                 anotacion.rects.forEach { r ->
                     drawRect(
-                        color = colorDe(anotacion.color).copy(alpha = 0.32f),
+                        color = colorDe(anotacion.color).copy(alpha = alfa),
                         topLeft = Offset(r.x * size.width, r.y * size.height),
                         size = Size(r.w * size.width, r.h * size.height),
+                        blendMode = mezcla,
                     )
                 }
             }
@@ -538,35 +568,92 @@ private fun PaginaPdf(
                 }
             }
 
-            // Lo que se está marcando ahora mismo: los renglones si hay texto,
-            // el recuadro si no lo hay.
-            val enCurso = seleccion
-            if (enCurso != null) {
-                enCurso.rects.forEach { r ->
-                    drawRect(
-                        color = colorDe(colorActivo).copy(alpha = 0.35f),
-                        topLeft = Offset(r.x * size.width, r.y * size.height),
-                        size = Size(r.w * size.width, r.h * size.height),
-                    )
+            /*
+             * Lo que se está seleccionando: igual que quedará al guardarlo, y
+             * con sus dos tiradores. El recuadro de una página sin texto lleva
+             * además el contorno, que es lo que dice que es una zona.
+             */
+            val propuesta = enCurso ?: seleccion
+            if (propuesta != null) {
+                propuesta.rects.forEach { r ->
+                    val arriba = Offset(r.x * size.width, r.y * size.height)
+                    val medida = Size(r.w * size.width, r.h * size.height)
+                    drawRect(colorDe(colorActivo).copy(alpha = alfa), arriba, medida, blendMode = mezcla)
+                    if (!propuesta.esTexto) {
+                        drawRect(colorDe(colorActivo), arriba, medida, style = Stroke(width = 2f))
+                    }
                 }
-            } else {
-                arrastre?.let { (inicio, fin) ->
-                    drawRect(
-                        color = colorDe(colorActivo).copy(alpha = 0.35f),
-                        topLeft = Offset(minOf(inicio.x, fin.x), minOf(inicio.y, fin.y)),
-                        size = Size(kotlin.math.abs(fin.x - inicio.x), kotlin.math.abs(fin.y - inicio.y)),
-                    )
-                    drawRect(
-                        color = colorDe(colorActivo),
-                        topLeft = Offset(minOf(inicio.x, fin.x), minOf(inicio.y, fin.y)),
-                        size = Size(kotlin.math.abs(fin.x - inicio.x), kotlin.math.abs(fin.y - inicio.y)),
-                        style = Stroke(width = 2f),
-                    )
+                if (propuesta.esTexto) {
+                    val escala = zoom.value.coerceAtLeast(0.1f)
+                    val tinta = if (papel == Papel.NOCHE) Color.White else TINTA_RESULTADO
+                    listOf(
+                        asaInicio(propuesta, size.width, size.height),
+                        asaFin(propuesta, size.width, size.height),
+                    ).forEach { asa ->
+                        drawLine(
+                            tinta,
+                            Offset(asa.texto.x, asa.arriba),
+                            Offset(asa.texto.x, asa.abajo),
+                            strokeWidth = GROSOR_ASA.toPx() / escala,
+                        )
+                        drawCircle(tinta, RADIO_ASA.toPx() / escala, asa.agarre)
+                    }
                 }
             }
         }
     }
 }
+
+/**
+ * Un tirador de la selección: la raya al borde del texto y la bola debajo, que
+ * es lo que se coge. [texto] es el punto del texto al que apunta —el borde de
+ * la primera o de la última palabra, a media altura del renglón—.
+ */
+private class Asa(val texto: Offset, val arriba: Float, val abajo: Float, val agarre: Offset)
+
+private fun asaInicio(s: SeleccionPendiente, ancho: Float, alto: Float): Asa {
+    val r = s.rects.first()
+    val x = r.x * ancho
+    val arriba = r.y * alto
+    val abajo = (r.y + r.h) * alto
+    return Asa(Offset(x, (arriba + abajo) / 2f), arriba, abajo, Offset(x, abajo))
+}
+
+private fun asaFin(s: SeleccionPendiente, ancho: Float, alto: Float): Asa {
+    val r = s.rects.last()
+    val x = (r.x + r.w) * ancho
+    val arriba = r.y * alto
+    val abajo = (r.y + r.h) * alto
+    return Asa(Offset(x, (arriba + abajo) / 2f), arriba, abajo, Offset(x, abajo))
+}
+
+/** El recuadro de una página sin texto, normalizado 0..1 a la página. */
+private fun recuadro(pagina: Int, inicio: Offset, fin: Offset, ancho: Float, alto: Float): SeleccionPendiente {
+    val x = (minOf(inicio.x, fin.x) / ancho).coerceIn(0f, 1f)
+    val y = (minOf(inicio.y, fin.y) / alto).coerceIn(0f, 1f)
+    val w = (kotlin.math.abs(fin.x - inicio.x) / ancho).coerceIn(0f, 1f - x)
+    val h = (kotlin.math.abs(fin.y - inicio.y) / alto).coerceIn(0f, 1f - y)
+    return SeleccionPendiente(pagina, listOf(Rect(x, y, w, h)), cita = null)
+}
+
+/*
+ * Medidas de los tiradores **en pantalla**: se dividen por el zoom porque la
+ * página está ampliada por la GPU. El radio de agarre es mayor que la bola,
+ * que una yema no tiene la puntería de un puntero.
+ */
+private val RADIO_ASA = 9.dp
+private val GROSOR_ASA = 2.dp
+private val RADIO_AGARRE = 28.dp
+
+/** Holgura alrededor de una palabra para darla por tocada. */
+private val MARGEN_TOQUE = 6.dp
+
+/*
+ * Cuánto color lleva un subrayado. Multiplicando sobre blanco, la mitad da un
+ * rotulador claro; en trama sobre el fondo de noche hace falta menos.
+ */
+private const val ALFA_SUBRAYADO = 0.5f
+private const val ALFA_SUBRAYADO_NOCHE = 0.35f
 
 /*
  * Colores de los resultados, sobre el papel blanco de la página y no sobre el

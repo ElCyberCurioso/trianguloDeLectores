@@ -863,8 +863,33 @@ privada. El APK se descarga de `/aplicacion` del sitio público.
   del papel no es de la cuenta.
 - **El menú «Vista» es el porcentaje de zoom**: ajustar al ancho y papel. La
   barra no tenía sitio, y es el número que dice cómo se está viendo la página.
-- **Deshacer un subrayado sólo vale para el último y mientras dura el aviso.**
-  Es un borrado lógico como cualquier otro, así que también se sincroniza bien.
+- **Subrayar propone, no guarda.** Arrastrar o tocar una palabra deja una
+  `SeleccionPendiente` con dos tiradores; se guarda con «Aceptar» o con «Nota»
+  —que la guarda con su nota— y se tira con «Descartar», tocando fuera del
+  texto, saliendo del modo o buscando. Un toque en falso dejaba antes una marca
+  hecha. Mientras el dedo arrastra, la selección vive en la página; sube al
+  modelo al soltar, o cada movimiento recompondría la pantalla entera.
+- **Un tirador mueve su extremo y deja el otro quieto** (`seleccionEntrePalabras`
+  con el índice del otro como ancla). Se arrastra con la corrección del punto
+  del texto al que apunta, no con el dedo, que está debajo tapándolo; y el
+  arrastre empieza en el primer contacto, no donde se reconoce el gesto, que ya
+  puede ser la palabra de al lado.
+- **Deshacer y rehacer son dos pilas** (`HistorialSubrayados`, con tests).
+  Rehacer crea un subrayado nuevo con otro id: no se le quita la lápida al
+  borrado, que puede haber viajado ya al servidor. Las escrituras van de una en
+  una y en orden (`cerrojoEscrituras`), o deshacer justo tras rehacer intentaba
+  borrar algo que todavía no existía. Lo borrado desde el panel sale de la pila.
+- **La caja de una palabra va del ascendente al descendente de la fuente**,
+  nunca de `getHeightDir()`: eso es media caja de la fuente, se queda por debajo
+  de una mayúscula y dejaba capitales y acentos fuera del subrayado. Además abría
+  entre renglones un hueco más alto que el renglón, y el dedo que caía ahí cogía
+  la palabra más cercana **por su centro**, a menudo de otra línea. Ahora el
+  dedo fuera de todo renglón va a la caja más cercana con la vertical pesando
+  cuatro veces más (`palabraEn`), y los renglones de una selección se reparten
+  la franja en que se tocan (`sinSolapes`) para no teñirla dos veces.
+- **El subrayado va por detrás del texto**: multiplicar sobre blanco y sepia,
+  trama (`Screen`) sobre el papel de noche. Encima y con transparencia velaba
+  las letras. Lo que se está seleccionando se pinta igual que quedará.
 - **Exportar notas y compartir una cita es mandar texto con la hoja del
   sistema**, no escribir un fichero: no hace falta permiso de almacenamiento y
   quien lo recibe decide dónde va. Las notas salen en Markdown por página

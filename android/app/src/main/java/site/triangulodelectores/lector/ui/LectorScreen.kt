@@ -15,10 +15,6 @@ import android.content.Intent
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.collectLatest
-import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animate
@@ -68,6 +64,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import site.triangulodelectores.lector.data.local.Anotacion
+import site.triangulodelectores.lector.data.local.TipoAnotacion
 import site.triangulodelectores.lector.pdf.CachePaginas
 import site.triangulodelectores.lector.pdf.Coincidencia
 
@@ -286,24 +283,8 @@ fun LectorScreen(
     var verResultados by remember { mutableStateOf(false) }
     var verMiniaturas by remember { mutableStateOf(false) }
 
-    /*
-     * «Deshacer» después de subrayar.
-     *
-     * Un toque en falso en modo subrayado deja una marca, y antes la única
-     * forma de quitarla era ir al panel, encontrarla y borrarla. El aviso dura
-     * lo de cualquier aviso corto de Android; si desaparece, ya no se deshace:
-     * deshacer es de lo que se acaba de hacer.
-     */
-    val avisos = remember { SnackbarHostState() }
-    LaunchedEffect(estado.ultimoSubrayado) {
-        if (estado.ultimoSubrayado == null) return@LaunchedEffect
-        val respuesta = avisos.showSnackbar(
-            message = "Subrayado",
-            actionLabel = "Deshacer",
-            duration = SnackbarDuration.Short,
-        )
-        if (respuesta == SnackbarResult.ActionPerformed) modelo.deshacerSubrayado() else modelo.olvidarDeshacer()
-    }
+    /** Se está escribiendo la nota de la selección antes de guardarla. */
+    var notaDeSeleccion by remember { mutableStateOf(false) }
 
     /*
      * La pantalla no se apaga mientras se lee.
@@ -686,7 +667,18 @@ fun LectorScreen(
                 estado.protegido -> Aviso("Este documento está protegido con contraseña.", Modifier.padding(16.dp))
                 else -> {
                     if (estado.modoSubrayado) {
-                        AvisoSubrayado(color = estado.colorActivo, alElegirColor = modelo::elegirColor)
+                        AvisoSubrayado(
+                            color = estado.colorActivo,
+                            alElegirColor = modelo::elegirColor,
+                            haySeleccion = estado.seleccion != null,
+                            puedeDeshacer = estado.puedeDeshacer,
+                            puedeRehacer = estado.puedeRehacer,
+                            alAceptar = { modelo.aceptarSeleccion() },
+                            alAnotar = { notaDeSeleccion = true },
+                            alDescartar = modelo::descartarSeleccion,
+                            alDeshacer = modelo::deshacer,
+                            alRehacer = modelo::rehacer,
+                        )
                     }
 
                     val pdf = modelo.pdf
@@ -805,8 +797,8 @@ fun LectorScreen(
                                     modoSubrayado = estado.modoSubrayado,
                                     colorActivo = estado.colorActivo,
                                     palabrasDe = modelo::palabrasDe,
-                                    alSubrayar = modelo::subrayar,
-                                    alSubrayarTexto = modelo::subrayarTexto,
+                                    seleccion = estado.seleccion,
+                                    alSeleccionar = modelo::seleccionar,
                                     alTocarPagina = { indice, x, y ->
                                         ambito.launch {
                                             modelo.buscarEnlace(indice + 1, x, y)?.let(::seguirEnlace)
@@ -857,14 +849,6 @@ fun LectorScreen(
                                         .padding(horizontal = 14.dp, vertical = 12.dp),
                                 )
                             }
-
-                            SnackbarHost(
-                                avisos,
-                                Modifier
-                                    .align(Alignment.BottomStart)
-                                    // Por encima del botón de vuelta, si está.
-                                    .padding(bottom = if (regreso != null) 76.dp else 0.dp),
-                            )
 
                             if (restaurado && !estado.modoSubrayado) {
                                 BarraPosicion(
@@ -926,9 +910,35 @@ fun LectorScreen(
         )
     }
 
+    /*
+     * «Nota» en la selección: se escribe y se guarda todo junto. Cancelar
+     * vuelve a la selección tal cual, sin guardar nada: quien se arrepiente de
+     * la nota no tiene por qué perder lo seleccionado.
+     */
+    val seleccionAnotada = estado.seleccion
+    if (notaDeSeleccion && seleccionAnotada != null) {
+        DialogoNota(
+            titulo = "Nota del subrayado · página ${seleccionAnotada.pagina}",
+            alGuardar = { texto ->
+                modelo.aceptarSeleccion(texto)
+                notaDeSeleccion = false
+            },
+            alCancelar = { notaDeSeleccion = false },
+        )
+    }
+    // Si la selección se va —se sale del modo, se busca—, el diálogo no se
+    // queda armado para abrirse solo con la siguiente.
+    LaunchedEffect(seleccionAnotada == null) {
+        if (seleccionAnotada == null) notaDeSeleccion = false
+    }
+
     notaEditada?.let { nota ->
         DialogoNota(
-            titulo = "Nota de la página ${nota.pagina}",
+            titulo = if (nota.tipo == TipoAnotacion.HIGHLIGHT) {
+                "Nota del subrayado · página ${nota.pagina}"
+            } else {
+                "Nota de la página ${nota.pagina}"
+            },
             inicial = nota.texto.orEmpty(),
             alGuardar = { texto ->
                 modelo.editarNota(nota, texto)

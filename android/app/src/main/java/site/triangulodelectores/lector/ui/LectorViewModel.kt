@@ -21,7 +21,6 @@ import site.triangulodelectores.lector.data.local.Documento
 import site.triangulodelectores.lector.data.local.Marcador
 import site.triangulodelectores.lector.data.local.Origen
 import site.triangulodelectores.lector.data.local.Progreso
-import site.triangulodelectores.lector.data.local.Rect
 import site.triangulodelectores.lector.pdf.Coincidencia
 import site.triangulodelectores.lector.pdf.ContrasenaIncorrecta
 import site.triangulodelectores.lector.pdf.DocumentoPdf
@@ -34,6 +33,9 @@ import site.triangulodelectores.lector.pdf.normalizarBusqueda
 import site.triangulodelectores.lector.pdf.NotaIncrustada
 import site.triangulodelectores.lector.pdf.Palabra
 import site.triangulodelectores.lector.pdf.TextoPdf
+import site.triangulodelectores.lector.pdf.SeleccionPendiente
+import site.triangulodelectores.lector.data.local.TipoAnotacion
+import java.util.UUID
 
 /** Sin reducir por debajo del ancho de la pantalla: no hay nada que ver ahí. */
 const val ZOOM_MINIMO = 1f
@@ -127,11 +129,13 @@ data class EstadoLector(
     val notasIncrustadasIlegibles: Boolean = false,
     val papel: Papel = Papel.BLANCO,
     /**
-     * El último subrayado hecho, para poder deshacerlo. Se vacía al deshacer o
-     * cuando el aviso desaparece: deshacer es de lo que se acaba de hacer, no
-     * de cualquier cosa de antes.
+     * Lo seleccionado en modo subrayado y todavía sin guardar. Se guarda con
+     * «Aceptar» o «Nota» y se tira con «Descartar», al salir del modo o al
+     * buscar.
      */
-    val ultimoSubrayado: String? = null,
+    val seleccion: SeleccionPendiente? = null,
+    val puedeDeshacer: Boolean = false,
+    val puedeRehacer: Boolean = false,
     /**
      * A dónde volver después de seguir un enlace interno: página y milésimas.
      * Una nota al pie es ir y volver, y sin vuelta no sirve.
@@ -193,6 +197,8 @@ class LectorViewModel(
     private var texto: TextoPdf? = null
     private var textoIntentado = false
     private val cerrojoTexto = Mutex()
+    private val cerrojoEscrituras = Mutex()
+    private val historial = HistorialSubrayados()
 
     private suspend fun capaDeTexto(): TextoPdf? = cerrojoTexto.withLock {
         if (!textoIntentado) {
@@ -333,7 +339,7 @@ class LectorViewModel(
         }
     }
 
-    fun alternarModoSubrayado() = _estado.update { it.copy(modoSubrayado = !it.modoSubrayado) }
+    fun alternarModoSubrayado() = _estado.update { it.copy(modoSubrayado = !it.modoSubrayado, seleccion = null) }
 
     fun elegirColor(color: ColorAnotacion) = _estado.update { it.copy(colorActivo = color) }
 
@@ -341,15 +347,6 @@ class LectorViewModel(
         _estado.update { it.copy(papel = papel) }
         contenedor.ajustes.papel = papel.name
     }
-
-    /** Borra el subrayado que se acaba de hacer. Es un borrado lógico, como cualquier otro. */
-    fun deshacerSubrayado() {
-        val id = _estado.value.ultimoSubrayado ?: return
-        _estado.update { it.copy(ultimoSubrayado = null) }
-        borrarAnotacion(id)
-    }
-
-    fun olvidarDeshacer() = _estado.update { it.copy(ultimoSubrayado = null) }
 
     /**
      * El enlace bajo un toque, en coordenadas 0..1 de la página.
@@ -382,39 +379,84 @@ class LectorViewModel(
         guardado[CLAVE_ZOOM] = acotado
     }
 
-    fun subrayar(pagina: Int, rect: Rect) {
-        // Un recuadro de un par de píxeles es un toque mal interpretado, no un
-        // subrayado: se descarta antes de guardarlo para no dejar la página
-        // llena de marcas invisibles.
-        if (rect.w < 0.01f || rect.h < 0.005f) return
-        guardarSubrayado(pagina, listOf(rect), null)
+    /** Lo que se acaba de seleccionar, o nada. No guarda: propone. */
+    fun seleccionar(seleccion: SeleccionPendiente?) = _estado.update { it.copy(seleccion = seleccion) }
+
+    fun descartarSeleccion() = _estado.update { it.copy(seleccion = null) }
+
+    /**
+     * Guarda lo seleccionado como subrayado, con [nota] o sin ella.
+     *
+     * Para el texto, un rectángulo por renglón y la cita escrita: lo mismo que
+     * guarda el lector web al arrastrar sobre la capa de texto de pdf.js, y a
+     * propósito, porque un subrayado hecho en el teléfono tiene que verse allí
+     * con las mismas palabras debajo. Un recuadro de un par de píxeles es un
+     * toque mal interpretado y no se guarda.
+     */
+    fun aceptarSeleccion(nota: String? = null) {
+        val elegida = _estado.value.seleccion ?: return
+        _estado.update { it.copy(seleccion = null) }
+        if (elegida.rects.isEmpty()) return
+        if (!elegida.esTexto) {
+            val r = elegida.rects.first()
+            if (r.w < 0.01f || r.h < 0.005f) return
+        }
+        val hecho = SubrayadoHecho(
+            id = UUID.randomUUID().toString(),
+            pagina = elegida.pagina,
+            rects = elegida.rects,
+            cita = elegida.cita,
+            texto = nota?.trim()?.takeIf { it.isNotEmpty() },
+            color = _estado.value.colorActivo,
+        )
+        historial.hecho(hecho)
+        publicarHistorial()
+        escribir { crear(hecho) }
+    }
+
+    /** Quita el último subrayado hecho. Es un borrado lógico, como cualquier otro. */
+    fun deshacer() {
+        val hecho = historial.deshacer() ?: return
+        publicarHistorial()
+        escribir { contenedor.biblioteca.borrarAnotacion(hecho.id) }
+    }
+
+    /** Vuelve a poner el último deshecho, con su color y su nota, y con otro id. */
+    fun rehacer() {
+        val deshecho = historial.rehacer() ?: return
+        val nuevo = deshecho.copy(id = UUID.randomUUID().toString())
+        historial.rehecho(nuevo)
+        publicarHistorial()
+        escribir { crear(nuevo) }
+    }
+
+    private fun crear(hecho: SubrayadoHecho) {
+        contenedor.biblioteca.crearSubrayado(
+            documentoId = documentoId,
+            pagina = hecho.pagina,
+            rects = hecho.rects,
+            color = hecho.color,
+            cita = hecho.cita,
+            texto = hecho.texto,
+            id = hecho.id,
+        )
+    }
+
+    private fun publicarHistorial() = _estado.update {
+        it.copy(puedeDeshacer = historial.puedeDeshacer, puedeRehacer = historial.puedeRehacer)
     }
 
     /**
-     * Subrayado sobre texto: un rectángulo por renglón y la cita escrita.
-     *
-     * Es lo mismo que guarda el lector web al arrastrar sobre la capa de texto
-     * de pdf.js, y a propósito: un subrayado hecho en el teléfono tiene que
-     * verse allí con las mismas palabras debajo.
+     * Las escrituras de subrayados, de una en una y en el orden en que se
+     * pidieron. Deshacer justo después de rehacer, con las dos en vuelo, podía
+     * intentar borrar el subrayado antes de que existiera y dejarlo vivo.
      */
-    fun subrayarTexto(pagina: Int, rects: List<Rect>, cita: String) {
-        if (rects.isEmpty()) return
-        guardarSubrayado(pagina, rects, cita)
-    }
-
-    private fun guardarSubrayado(pagina: Int, rects: List<Rect>, cita: String?) {
+    private fun escribir(trabajo: () -> Unit) {
         viewModelScope.launch {
-            val creado = withContext(Dispatchers.IO) {
-                contenedor.biblioteca.crearSubrayado(
-                    documentoId,
-                    pagina,
-                    rects,
-                    _estado.value.colorActivo,
-                    cita,
-                )
+            cerrojoEscrituras.withLock {
+                withContext(Dispatchers.IO) { trabajo() }
             }
             recargarAnotaciones()
-            _estado.update { it.copy(ultimoSubrayado = creado.id) }
         }
     }
 
@@ -448,7 +490,7 @@ class LectorViewModel(
         if (_estado.value.busqueda != null) return
         // Las dos cosas a la vez no: en modo subrayado el arrastre marca, y
         // la búsqueda lleva a sitios donde lo normal es querer leer.
-        _estado.update { it.copy(busqueda = EstadoBusqueda(), modoSubrayado = false) }
+        _estado.update { it.copy(busqueda = EstadoBusqueda(), modoSubrayado = false, seleccion = null) }
     }
 
     /**
@@ -469,6 +511,7 @@ class LectorViewModel(
         _estado.update {
             it.copy(
                 modoSubrayado = false,
+                seleccion = null,
                 busqueda = EstadoBusqueda(consulta = texto, buscando = true, total = total),
             )
         }
@@ -598,16 +641,20 @@ class LectorViewModel(
      * color con el que se estuviera subrayando en ese momento.
      */
     fun editarNota(anotacion: Anotacion, texto: String) {
-        if (texto.isBlank()) return
+        // Una nota sin texto no es nada; un subrayado sin nota sigue siendo un
+        // subrayado, así que vaciarla es quitársela.
+        if (texto.isBlank() && anotacion.tipo == TipoAnotacion.NOTE) return
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
-                contenedor.biblioteca.editarAnotacion(anotacion.id, texto.trim(), anotacion.color)
+                contenedor.biblioteca.editarAnotacion(anotacion.id, texto.trim().ifEmpty { null }, anotacion.color)
             }
             recargarAnotaciones()
         }
     }
 
     fun borrarAnotacion(id: String) {
+        historial.olvidar(id)
+        publicarHistorial()
         viewModelScope.launch {
             withContext(Dispatchers.IO) { contenedor.biblioteca.borrarAnotacion(id) }
             recargarAnotaciones()

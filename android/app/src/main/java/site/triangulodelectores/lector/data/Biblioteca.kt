@@ -254,16 +254,23 @@ class Biblioteca(
         rects: List<Rect>,
         color: ColorAnotacion,
         cita: String? = null,
+        /** La nota del subrayado, si se escribió al aceptarlo. */
+        texto: String? = null,
+        /**
+         * Lo pone quien llama cuando necesita saberlo antes de que se guarde:
+         * deshacer y rehacer lo apuntan en el acto, no al terminar la escritura.
+         */
+        id: String = UUID.randomUUID().toString(),
     ): Anotacion {
         val ahora = System.currentTimeMillis()
         val anotacion = Anotacion(
-            id = UUID.randomUUID().toString(),
+            id = id,
             documentoId = documentoId,
             tipo = TipoAnotacion.HIGHLIGHT,
             pagina = pagina,
             rects = rects,
             cita = cita?.trim()?.takeIf { it.isNotEmpty() },
-            texto = null,
+            texto = texto?.trim()?.takeIf { it.isNotEmpty() },
             color = color,
             creadoEn = ahora,
             actualizadoEn = ahora,

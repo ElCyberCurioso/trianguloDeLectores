@@ -357,21 +357,65 @@ private class ExtractorDePalabras : PDFTextStripper() {
 
         val izquierda = enCurso.minOf { it.xDirAdj }
         val derecha = enCurso.maxOf { it.xDirAdj + it.widthDirAdj }
-        // `getYDirAdj()` mide desde arriba y cae en la base de la letra: el alto
-        // se resta para llegar al borde superior de la caja.
-        val abajo = enCurso.maxOf { it.yDirAdj }
-        val alto = enCurso.maxOf { it.heightDir }
+        /*
+         * `getYDirAdj()` mide desde arriba y cae en la **base** de la letra. La
+         * caja va del ascendente al descendente de la fuente, no de
+         * `getHeightDir()`: ése es media caja de la fuente, se queda por debajo
+         * de la altura de una mayúscula y dejaba las capitales y los acentos
+         * asomando por encima del subrayado. Además abría entre renglón y
+         * renglón un hueco más alto que el propio renglón, y el dedo que caía
+         * ahí cogía la palabra más cercana, que a menudo era de otra línea.
+         */
+        val arriba = enCurso.minOf { it.yDirAdj - alturas(it).first }
+        val abajo = enCurso.maxOf { it.yDirAdj + alturas(it).second }
 
         palabras += Palabra(
             texto = texto,
             x = (izquierda / anchoPagina).coerceIn(0f, 1f),
-            y = ((abajo - alto) / altoPagina).coerceIn(0f, 1f),
+            y = (arriba / altoPagina).coerceIn(0f, 1f),
             w = ((derecha - izquierda) / anchoPagina).coerceIn(0f, 1f),
-            h = (alto / altoPagina).coerceIn(0f, 1f),
+            h = ((abajo - arriba) / altoPagina).coerceIn(0f, 1f),
         )
         enCurso.clear()
     }
+
+    /**
+     * Cuánto sube la letra sobre su base y cuánto baja por debajo, en puntos de
+     * la página.
+     *
+     * Sale del descriptor de la fuente —ascendente y descendente, en milésimas
+     * del cuerpo— y, si no lo trae o trae ceros, de su caja. El cuerpo es la
+     * escala vertical de la matriz de pintado, que ya lleva dentro el tamaño de
+     * letra, la matriz de texto y la de la página. Lo que no tiene sentido —una
+     * Type3 con su propia matriz, un descriptor roto— cae a las proporciones
+     * de una fuente corriente. Nunca por debajo de lo que dice PDFBox.
+     */
+    private fun alturas(letra: TextPosition): Pair<Float, Float> {
+        val cuerpo = kotlin.math.abs(letra.yScale).takeIf { it > 0f } ?: (letra.heightDir * 2f)
+        val fuente = letra.font
+        val descriptor = runCatching { fuente?.fontDescriptor }.getOrNull()
+        var ascendente = descriptor?.ascent ?: 0f
+        var descendente = descriptor?.descent ?: 0f
+        if (ascendente <= 0f) {
+            val caja = runCatching { fuente?.boundingBox }.getOrNull()
+            ascendente = caja?.upperRightY ?: 0f
+            if (descendente >= 0f) descendente = caja?.lowerLeftY ?: 0f
+        }
+        if (ascendente <= 0f || ascendente > 1300f) ascendente = ASCENDENTE_POR_OMISION
+        if (descendente >= 0f || descendente < -600f) descendente = DESCENDENTE_POR_OMISION
+
+        val sube = maxOf(cuerpo * ascendente / 1000f, letra.heightDir)
+        val baja = cuerpo * -descendente / 1000f
+        return sube to baja
+    }
 }
+
+/*
+ * Proporciones de una fuente de texto corriente, en milésimas del cuerpo, para
+ * cuando la fuente no dice las suyas.
+ */
+private const val ASCENDENTE_POR_OMISION = 800f
+private const val DESCENDENTE_POR_OMISION = -200f
 
 /**
  * Nombre en castellano de los subtipos que se saben nombrar.
