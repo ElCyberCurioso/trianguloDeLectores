@@ -41,12 +41,23 @@ function bloque(html: string, tipos: string): string | undefined {
   return marcas(html).find((b) => b.includes(`data-types-only="${tipos}"`));
 }
 
+/**
+ * Estos componentes son síncronos. Hono los tipa como «texto o promesa de
+ * texto» desde la 4.13.2x; si alguno pasara a ser asíncrono, el test lo dice
+ * en vez de comparar con «[object Promise]».
+ */
+function sincrono(salida: unknown): string {
+  if (salida == null) throw new Error('El componente no ha devuelto nada');
+  if (salida instanceof Promise) throw new Error('El componente es asíncrono');
+  return String(salida);
+}
+
 const SERIALES = 'SERIES ANIME';
 const TOMOS = 'COMIC MANGA';
 
 // ------------------------------------------------------------- pendientes --
 function renderPendiente(item: Partial<WatchlistDraft>, errors: Record<string, string> = {}): string {
-  return WatchlistForm({
+  return sincrono(WatchlistForm({
     env,
     item: { ...EMPTY_WATCHLIST_DRAFT, ...item },
     categories: [],
@@ -56,7 +67,7 @@ function renderPendiente(item: Partial<WatchlistDraft>, errors: Record<string, s
     cancelHref: '/pendientes',
     errors,
     // Nunca es nulo: el componente siempre devuelve el formulario.
-  })!.toString();
+  }));
 }
 
 describe('WatchlistForm — campos por tipo', () => {
@@ -113,7 +124,7 @@ function renderResena(contentType: ContentType | null, errors: Record<string, st
         commentsMode: 'OPEN',
       } as unknown as ReviewDetail);
 
-  return ReviewEditorPage({
+  return sincrono(ReviewEditorPage({
     env,
     review,
     categories: [],
@@ -121,7 +132,7 @@ function renderResena(contentType: ContentType | null, errors: Record<string, st
     platforms: [],
     csrfToken: 'x',
     errors,
-  })!.toString();
+  }));
 }
 
 describe('ReviewEditorPage — campos por tipo', () => {

@@ -30,6 +30,25 @@ describe('acceso al subdominio', () => {
     expect(response.headers.get('Location')).toContain('/login');
   });
 
+  /*
+   * GHSA-h7mg-cq63-vhpq: hasta Hono 4.13.15, una ruta con un salto de línea
+   * codificado podía no casar con ningún comodín y llegar al «no encontrado»
+   * sin pasar por el guardián ni por las cabeceras. Comprobado con 4.13.8 y con
+   * 4.13.23: aquí pasaba igual en las dos, así que esto no demuestra el arreglo
+   * sino que la propiedad se cumple, y se queda para que siga cumpliéndose.
+   */
+  it.each(['%0A', '%0D', '%E2%80%A8'])('el guardián y las cabeceras también cubren una ruta con %s', async (salto) => {
+    const response = await SELF.fetch(`${BOOKS_ORIGIN}/biblioteca/${salto}`, {
+      headers: { Accept: 'text/html' },
+      redirect: 'manual',
+    });
+    expect(response.status).toBe(302);
+    expect(response.headers.get('Location')).toContain('/login');
+    // La CSP sólo va en HTML y esto es una redirección: `X-Frame-Options` la
+    // ponen las cabeceras del subdominio en toda respuesta.
+    expect(response.headers.get('X-Frame-Options')).toBe('DENY');
+  });
+
   it('protege también las rutas de API sin sesión', async () => {
     const response = await SELF.fetch(`${BOOKS_ORIGIN}/api/documentos?title=x`, {
       method: 'POST',

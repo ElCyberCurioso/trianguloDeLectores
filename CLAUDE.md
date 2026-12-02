@@ -260,6 +260,11 @@ Reglas que no se rompen:
   troceador lo que se aplica en remoto. Nada de `--` dentro de un comentario.
 - Los comandos de base de datos usan el **binding** (`DB`), no el nombre de la
   base: `tdl-db` sólo existe en desarrollo y falla con `--env staging`.
+- **Zod 4 desde el 2 de diciembre de 2026** (lo pidió un aviso de seguridad que
+  sólo se arregla ahí). Lo que cambia sin que lo vean los tipos: `.uuid()` exige
+  versión y variante RFC —todos los ids de producción las cumplen, comprobado
+  en la base—, `.default()` devuelve su valor **sin** pasarlo por el esquema, y
+  `.email()` y `.url()` son más estrictos.
 - Toda URL que vaya a acabar en un `href` se valida con `httpUrl()`, no con
   `z.string().url()`: este último acepta `javascript:` y sería XSS. Al pintarla,
   vuelve a pasarla por `safeUrl()`.
