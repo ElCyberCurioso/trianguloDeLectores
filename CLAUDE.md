@@ -1308,7 +1308,7 @@ diciendo «pendiente» sobre algo que ya estaba en `HEAD`— y por eso se borró
   catálogo de 229 libros importado desde MyLibrary. Es el dato que más condiciona
   qué merece la pena hacer: no hay tráfico que optimizar todavía.
 - **La aplicación Android existe y compila**, en `android/`. El APK firmado
-  **1.7.0** (versionCode 18) está publicado en el bucket de producción y se
+  **1.8.0** (versionCode 19) está publicado en el bucket de producción y se
   descarga de `triangulodelectores.site/aplicacion`, con la firma de siempre
   —huella `c7ad2857…`, comprobada con `apksigner` antes de cada publicación,
   porque una firma distinta impediría actualizar—. **Nunca se ha
